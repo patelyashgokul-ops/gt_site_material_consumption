@@ -1,5 +1,6 @@
 from odoo import _, api, models
 from odoo.exceptions import UserError
+from .common import lock_locations
 
 
 class StockLocation(models.Model):
@@ -19,19 +20,24 @@ class StockLocation(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        self.check_access('create')
         parents = [v['location_id'] for v in vals_list if v.get('location_id')]
         if parents:
-            self.env.cr.execute('SELECT id FROM stock_location WHERE id IN %s ORDER BY id FOR UPDATE', [tuple(parents)])
+            lock_locations(self.browse(parents))
             self._smc_check_change(parents)
         return super().create(vals_list)
 
     def write(self, vals):
         if {'location_id', 'company_id', 'usage', 'active'} & vals.keys():
-            self.env.cr.execute('SELECT id FROM stock_location WHERE id IN %s ORDER BY id FOR UPDATE', [tuple(self.ids)])
+            self.check_access('write')
+            parent = self.browse(vals['location_id']) if vals.get('location_id') else self.browse()
+            lock_locations(self | parent)
             self._smc_check_change([vals['location_id']] if vals.get('location_id') else [])
         return super().write(vals)
 
     def unlink(self):
+        self.check_access('unlink')
+        lock_locations(self)
         self._smc_check_change()
         return super().unlink()
 

@@ -23,3 +23,19 @@ def lock_sites(sites):
         sites.env.cr.execute('UPDATE gt_smc_site SET write_date = write_date WHERE id IN %s',
                              [tuple(sites.ids)])
         sites.invalidate_recordset()
+
+
+def lock_locations(locations):
+    """Serialize location hierarchy changes against site binding under MVCC."""
+    if not locations:
+        return
+    locations.flush_recordset()
+    locations.env.cr.execute(
+        'SELECT id FROM stock_location WHERE id IN %s ORDER BY id FOR UPDATE',
+        [tuple(locations.ids)],
+    )
+    locations.env.cr.execute(
+        'UPDATE stock_location SET write_date = write_date WHERE id IN %s',
+        [tuple(locations.ids)],
+    )
+    locations.invalidate_recordset()

@@ -1,7 +1,7 @@
 import math
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from .common import PREFIX, require_manager, lock_sites
+from .common import PREFIX, require_manager, lock_sites, lock_locations
 
 
 class Site(models.Model):
@@ -67,7 +67,7 @@ class Site(models.Model):
             if site.warehouse_id.company_id != site.company_id:
                 raise ValidationError(_('The warehouse must belong to the site company.'))
             loc = site.location_id
-            self.env.cr.execute('SELECT id FROM stock_location WHERE id = %s FOR UPDATE', [loc.id])
+            lock_locations(loc)
             if not loc.active or loc.company_id != site.company_id or loc.usage != 'internal':
                 raise ValidationError(_('Select an active company-specific internal site location.'))
             if self.env['stock.location'].sudo().with_context(active_test=False).search_count([('location_id', '=', loc.id)]):
