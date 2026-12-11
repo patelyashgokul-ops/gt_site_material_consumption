@@ -70,3 +70,25 @@ class Task(models.Model):
         if {'project_id', 'company_id'} & vals.keys() and self.env['gt.smc.plan.line'].sudo().search_count([('task_id', 'in', self.ids)]):
             raise UserError(_('Tasks used in material plans cannot change project or company.'))
         return super().write(vals)
+
+class Warehouse(models.Model):
+    _inherit = 'stock.warehouse'
+
+    def write(self, vals):
+        if {'company_id', 'lot_stock_id', 'view_location_id'} & vals.keys():
+            sites = self.env['gt.smc.site'].sudo().with_context(active_test=False)
+            if sites.search_count([('warehouse_id', 'in', self.ids)]):
+                raise UserError(_('Warehouses assigned to sites cannot change stock configuration or company.'))
+            if vals.get('lot_stock_id') and sites.search_count([('location_id', '=', vals['lot_stock_id'])]):
+                raise UserError(_('A dedicated site location cannot become general warehouse stock.'))
+        return super().write(vals)
+
+
+class Company(models.Model):
+    _inherit = 'res.company'
+
+    def write(self, vals):
+        if 'currency_id' in vals and any(c.currency_id.id != vals['currency_id'] for c in self):
+            if self.env['gt.smc.plan'].sudo().search_count([('company_id', 'in', self.ids)]):
+                raise UserError(_('Companies with material plan history cannot change currency.'))
+        return super().write(vals)

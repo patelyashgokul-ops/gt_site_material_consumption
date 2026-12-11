@@ -322,3 +322,58 @@ class TestFoundation(SmcCase):
         self.assertEqual(rev.state,'submitted')
         self.assertFalse(self.env['gt.smc.audit'].search([('plan_id','=',old.id),('event_type','=','plan_superseded')]))
 
+    def test_financial_search_aggregate_export(self):
+        plan=self.plan()
+        model=plan.with_user(self.engineer)
+        self.denied(lambda:model.export_data(['total_planned_cost']),AccessError)
+        self.denied(lambda:model._read_group([],[],['total_planned_cost:sum']),AccessError)
+        self.denied(lambda:model.search([('total_planned_cost','>',1)]),AccessError)
+        lines=plan.line_ids.with_user(self.engineer)
+        self.denied(lambda:lines.search([('budget_unit_rate','>',1)]),AccessError)
+        self.denied(lambda:model.search([('line_ids.budget_unit_rate','>',1)]),AccessError)
+
+    def test_normalized_fractional_rate(self):
+        plan=self.plan(line_ids=[fields.Command.create(self.line_values(product_uom_id=self.dozen.id,budget_unit_rate=1))])
+        self.assertAlmostEqual(plan.line_ids.normalized_budget_rate,1/12)
+        self.assertAlmostEqual(plan.line_ids.normalized_qty * plan.line_ids.normalized_budget_rate,plan.line_ids.planned_qty * plan.line_ids.budget_unit_rate)
+
+    def test_cancelled_initial_replacement(self):
+        first=self.plan()
+        first.action_cancel()
+        second=self.plan()
+        self.assertEqual(second.revision_number,2)
+        self.assertFalse(second.previous_revision_id)
+
+    def test_retroactive_baseline(self):
+        from datetime import timedelta
+        plan=self.plan(effective_date=fields.Date.today()-timedelta(days=1))
+        plan.action_submit()
+        self.denied(lambda:plan.with_user(self.approver).action_approve())
+
+    def test_cross_company_plan_line_audit(self):
+        site=self.new_site(company_id=self.b.id,manager_id=self.admin.id,supervisor_ids=[],engineer_ids=[],storekeeper_ids=[])
+        site.action_activate()
+        plan=self.env['gt.smc.plan'].with_user(self.admin).with_context(allowed_company_ids=[self.b.id]).create({'site_id':site.id,'company_id':self.b.id,'line_ids':[fields.Command.create(self.line_values())]})
+        plan.action_submit()
+        audit=self.env['gt.smc.audit'].search([('plan_id','=',plan.id)],limit=1)
+        for record in (plan,plan.line_ids,audit):
+            restricted=record.with_user(self.manager).with_context(allowed_company_ids=[self.a.id])
+            self.denied(lambda:restricted.read(['id']),AccessError)
+            self.assertFalse(restricted.search([('id','=',record.id)]))
+    def test_role_list_search_menu_contracts(self):
+        from lxml import etree
+        for user in (self.engineer,self.supervisor,self.storekeeper,self.manager,self.controller,self.admin):
+            for model,view,kind in [('gt.smc.site','view_site_list','list'),('gt.smc.site','view_site_search','search'),('gt.smc.plan','view_plan_list','list'),('gt.smc.plan','view_plan_search','search'),('gt.smc.audit','view_audit_list','list')]:
+                arch=etree.fromstring(self.env[model].with_user(user).get_view(self.env.ref(PREFIX+view).id,kind)['arch'])
+                self.assertEqual(arch.tag,kind)
+                if user in (self.engineer,self.supervisor,self.storekeeper):
+                    self.assertFalse(arch.xpath('//field[@name="total_planned_cost"]'))
+            visible=self.env['ir.ui.menu'].with_user(user)._visible_menu_ids()
+            self.assertIn(self.env.ref(PREFIX+'menu_root').id,visible)
+            if user in (self.engineer,self.supervisor,self.storekeeper):
+                self.assertNotIn(self.env.ref(PREFIX+'menu_configuration').id,visible)
+                self.assertFalse(self.env['gt.smc.site'].with_user(user).has_access('write'))
+        self.assertIn('company_id',self.env['gt.smc.site']._fields['project_id'].domain)
+        self.assertIn('project_id',self.env['gt.smc.plan.line']._fields['task_id'].domain)
+        self.assertEqual(self.env['gt.smc.plan']._fields['total_planned_cost'].currency_field,None)
+        self.assertEqual(self.env['gt.smc.plan']._fields['total_planned_cost'].get_currency_field(self.env['gt.smc.plan']),'currency_id')
