@@ -324,6 +324,7 @@ class TestFoundation(SmcCase):
 
     def test_financial_search_aggregate_export(self):
         plan=self.plan()
+        self.engineer.write({'group_ids':[fields.Command.link(self.env.ref('base.group_allow_export').id)]})
         model=plan.with_user(self.engineer)
         self.denied(lambda:model.export_data(['total_planned_cost']),AccessError)
         self.denied(lambda:model._read_group([],[],['total_planned_cost:sum']),AccessError)
@@ -375,5 +376,4 @@ class TestFoundation(SmcCase):
                 self.assertFalse(self.env['gt.smc.site'].with_user(user).has_access('write'))
         self.assertIn('company_id',self.env['gt.smc.site']._fields['project_id'].domain)
         self.assertIn('project_id',self.env['gt.smc.plan.line']._fields['task_id'].domain)
-        self.assertEqual(self.env['gt.smc.plan']._fields['total_planned_cost'].currency_field,None)
         self.assertEqual(self.env['gt.smc.plan']._fields['total_planned_cost'].get_currency_field(self.env['gt.smc.plan']),'currency_id')

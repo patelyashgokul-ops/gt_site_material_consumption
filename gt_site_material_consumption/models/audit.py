@@ -1,5 +1,6 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError
+from .common import FINANCE
 
 
 class Audit(models.Model):
@@ -18,7 +19,7 @@ class Audit(models.Model):
     new_state = fields.Char()
     user_id = fields.Many2one('res.users', required=True, ondelete='restrict')
     event_datetime = fields.Datetime(required=True)
-    reason = fields.Text()
+    reason = fields.Text(groups=FINANCE)
 
     @api.model_create_multi
     def create(self, vals_list):

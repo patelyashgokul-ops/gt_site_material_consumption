@@ -26,8 +26,8 @@ class Plan(models.Model):
     submitted_at = fields.Datetime(readonly=True, copy=False)
     approved_by = fields.Many2one('res.users', readonly=True, copy=False, ondelete='restrict')
     approved_at = fields.Datetime(readonly=True, copy=False)
-    rejection_reason = fields.Text(readonly=True, copy=False)
-    revision_reason = fields.Text(readonly=True, copy=False)
+    rejection_reason = fields.Text(readonly=True, copy=False, groups=FINANCE)
+    revision_reason = fields.Text(readonly=True, copy=False, groups=FINANCE)
     state = fields.Selection([(s, s.title()) for s in ('draft', 'submitted', 'approved', 'rejected', 'superseded', 'cancelled')], required=True, default='draft', readonly=True, copy=False, tracking=True, index=True)
     notes = fields.Text()
 

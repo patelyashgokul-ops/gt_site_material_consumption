@@ -5,16 +5,11 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-ROOT=Path(__file__).resolve().parents[1]
-SOURCE=ROOT.parents[1]/'odoo-20.0'
-sys.path.insert(0,str(SOURCE))
-import odoo
+ROOT=Path.cwd()
 from odoo import api, fields
-from odoo.tools import config
-name=json.loads((ROOT/'.test/database.json').read_text())['database']
+name=env.cr.dbname
 assert name.startswith('gt_smc_p1_')
-config.parse_config(['-c',str(ROOT/'.test/odoo-test.conf'),'-d',name,'--no-http','--data-dir='+str(ROOT/'.test/odoo-data')])
-registry=odoo.registry(name)
+registry=env.registry
 P='gt_site_material_consumption.'
 with registry.cursor() as cr:
     env=api.Environment(cr,1,{})
