@@ -399,3 +399,20 @@ class TestFoundation(SmcCase):
         plan.action_submit()
         plan.with_user(self.approver).action_approve()
         self.assertEqual(plan.state,'approved')
+    def test_revision_discards_client_approval_defaults(self):
+        old=self.approved()
+        action=old.with_context(default_approved_by=self.manager.id,default_approved_at='2026-12-11 01:00:00',default_submitted_by=self.manager.id,default_submitted_at='2026-12-11 01:00:00').action_create_revision('Metadata integrity')
+        revision=self.env['gt.smc.plan'].browse(action['res_id'])
+        self.assertEqual(revision.state,'draft')
+        self.assertFalse(revision.approved_by)
+        self.assertFalse(revision.approved_at)
+        self.assertFalse(revision.submitted_by)
+        self.assertFalse(revision.submitted_at)
+        self.assertEqual(revision.requested_by,self.manager)
+
+    def test_revision_forces_draft_despite_context(self):
+        old=self.approved()
+        action=old.with_context(default_state='cancelled').action_create_revision('State integrity')
+        revision=self.env['gt.smc.plan'].browse(action['res_id'])
+        self.assertEqual(revision.state,'draft')
+        self.assertTrue(revision.line_ids)

@@ -44,7 +44,8 @@ class Plan(models.Model):
     def _reference(self, company):
         # Serialize sequence provisioning across all sites of the company.
         self.env.cr.execute('SELECT pg_advisory_xact_lock(98098, %s)', [company.id])
-        sequences = self.env['ir.sequence'].sudo()
+        clean_context = {key: value for key, value in self.env.context.items() if not key.startswith('default_')}
+        sequences = self.env['ir.sequence'].sudo().with_context(clean_context)
         sequence = sequences.search([('code', '=', 'gt.smc.plan'), ('company_id', '=', company.id)], limit=1)
         if not sequence:
             sequence = sequences.create({'name': 'Site Material Plan', 'code': 'gt.smc.plan', 'company_id': company.id, 'prefix': 'SMC/%(year)s/', 'padding': 6})
@@ -207,7 +208,13 @@ class Plan(models.Model):
             if self.search_count([('site_id', '=', self.site_id.id), ('state', 'in', ['draft', 'submitted', 'rejected'])]):
                 raise UserError(_('Resolve the existing open revision first.'))
             latest = self.search([('site_id', '=', self.site_id.id)], order='revision_number desc', limit=1)
-            revision = super(Plan, self).create({
+            # Controlled creation bypasses the public create override; discard
+            # client defaults before ORM default_get can populate approval fields.
+            clean_context = {key: value for key, value in self.env.context.items() if not key.startswith('default_')}
+            revision_model = self.with_context(clean_context)
+            revision = super(Plan, revision_model).create({
+                'state': 'draft', 'submitted_by': False, 'submitted_at': False,
+                'approved_by': False, 'approved_at': False, 'rejection_reason': False,
                 'name': self._reference(self.company_id), 'site_id': self.site_id.id, 'company_id': self.company_id.id,
                 'previous_revision_id': self.id, 'revision_number': latest.revision_number + 1,
                 'requested_by': self.env.uid, 'revision_reason': reason.strip(),
