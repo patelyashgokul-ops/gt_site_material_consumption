@@ -8,6 +8,9 @@ snapshot=prior['upgrade_snapshot']
 plan=env['gt.smc.plan'].browse(snapshot['plan_id'])
 actual={'plan_id':plan.id,'name':plan.name,'state':plan.state,'qty':plan.line_ids.planned_qty,'total':plan.total_planned_cost,'audit_count':env['gt.smc.audit'].search_count([('site_id','=',plan.site_id.id)])}
 assert actual==snapshot,(actual,snapshot)
+module=env['ir.module.module'].search([('name','=','gt_site_material_consumption')])
+assert module.url.startswith('mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo')
+assert 'Site%20Material%20Consumption' in module.url
 env.cr.execute("SELECT indexname,indexdef FROM pg_indexes WHERE tablename IN ('gt_smc_plan','gt_smc_plan_line','gt_smc_site') AND indexdef LIKE 'CREATE UNIQUE%' ORDER BY indexname")
 indexes=dict(env.cr.fetchall())
 assert 'WHERE' in indexes['gt_smc_plan_current_unique'] and 'approved' in indexes['gt_smc_plan_current_unique']
