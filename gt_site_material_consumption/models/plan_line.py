@@ -21,8 +21,8 @@ class PlanLine(models.Model):
     planned_qty = fields.Float(required=True, default=1, digits='Product Unit')
     normalized_qty = fields.Float(compute='_compute_values', store=True, digits='Product Unit')
     normalized_uom_id = fields.Many2one('uom.uom', compute='_compute_values', store=True, ondelete='restrict')
-    budget_unit_rate = fields.Monetary(required=True, default=0, groups=FINANCE)
-    normalized_budget_rate = fields.Monetary(compute='_compute_values', store=True, groups=FINANCE)
+    budget_unit_rate = fields.Float(required=True, default=0, digits=0, groups=FINANCE)
+    normalized_budget_rate = fields.Float(compute='_compute_values', store=True, digits=0, groups=FINANCE)
     planned_subtotal = fields.Monetary(compute='_compute_values', store=True, groups=FINANCE)
     notes = fields.Text()
     _material_unique = models.UniqueIndex('(plan_id, product_id, COALESCE(task_id, 0))', 'Duplicate product and task combinations are not allowed in a plan.')
@@ -60,10 +60,24 @@ class PlanLine(models.Model):
             if line.task_id and line.task_id.project_id != line.site_id.project_id:
                 raise ValidationError(_('The task must belong to the site project.'))
 
+    @api.model
+    def _check_numbers(self, vals):
+        for key, positive in (('planned_qty', True), ('budget_unit_rate', False)):
+            if key in vals:
+                value = float(vals[key] or 0)
+                if not math.isfinite(value) or value < 0 or (positive and value == 0):
+                    raise ValidationError(_('Planned quantity must be positive and budget rate nonnegative; both must be finite.'))
+
     @api.model_create_multi
     def create(self, vals_list):
+        calculated = {'company_id', 'site_id', 'project_id', 'currency_id', 'normalized_qty', 'normalized_uom_id', 'normalized_budget_rate', 'planned_subtotal'}
+        if any('default_' + key in self.env.context for key in calculated):
+            raise UserError(_('Calculated line fields cannot be supplied through context.'))
+        vals_list = [dict(v, plan_id=v.get('plan_id') or self.env.context.get('default_plan_id')) for v in vals_list]
         if any({'company_id', 'site_id', 'project_id', 'currency_id', 'normalized_qty', 'normalized_uom_id', 'normalized_budget_rate', 'planned_subtotal'} & v.keys() for v in vals_list):
             raise UserError(_('Calculated line fields cannot be supplied directly.'))
+        for vals in vals_list:
+            self._check_numbers(vals)
         with self.env.cr.savepoint():
             plans = self.env['gt.smc.plan'].browse([v.get('plan_id') for v in vals_list if v.get('plan_id')])
             plans._editable()
@@ -72,6 +86,7 @@ class PlanLine(models.Model):
         return lines
 
     def write(self, vals):
+        self._check_numbers(vals)
         if {'plan_id', 'company_id', 'site_id', 'project_id', 'currency_id', 'normalized_qty', 'normalized_uom_id', 'normalized_budget_rate', 'planned_subtotal'} & vals.keys():
             raise UserError(_('Line ownership and calculated fields cannot be changed directly.'))
         with self.env.cr.savepoint():

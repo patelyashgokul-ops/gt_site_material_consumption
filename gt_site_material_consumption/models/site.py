@@ -34,6 +34,8 @@ class Site(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         require_manager(self.env)
+        if self.env.context.get('default_state', 'draft') != 'draft':
+            raise UserError(_('Site workflow state cannot be supplied through context.'))
         for vals in vals_list:
             if vals.get('state', 'draft') != 'draft':
                 raise UserError(_('Use site actions to change state.'))
@@ -87,7 +89,7 @@ class Site(models.Model):
 
     def _ensure_operational(self):
         self.check_access('read')
-        if any(site.state != 'active' for site in self):
+        if any(site.state != 'active' or not site.active for site in self):
             raise UserError(_('The site must be active for new operational transactions.'))
 
     def _check_closure(self):

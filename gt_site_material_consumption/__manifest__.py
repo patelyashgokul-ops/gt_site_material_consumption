@@ -1,6 +1,7 @@
 {
     'name': 'Site Material Consumption',
     'summary': 'Controlled site configuration and immutable material plan baselines',
+    'description': 'Secure site configuration, material plans, independent approvals and immutable revision history.',
     'version': '20.0.1.0.0',
     'author': 'Golok Technology',
     'maintainer': 'Golok Technology',
@@ -12,8 +13,9 @@
     'currency': 'USD',
     'depends': ['stock', 'project', 'mail'],
     'data': ['security/groups.xml', 'security/ir.access.csv', 'views/site_views.xml',
-             'views/plan_views.xml', 'views/audit_views.xml', 'views/menus.xml'],
+             'views/plan_views.xml', 'views/role_views.xml', 'views/audit_views.xml', 'views/menus.xml'],
     'application': True,
     'installable': True,
 }
+
 

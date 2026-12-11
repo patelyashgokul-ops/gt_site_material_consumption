@@ -54,6 +54,9 @@ class Plan(models.Model):
     def create(self, vals_list):
         require_manager(self.env)
         protected = {'name', 'revision_number', 'previous_revision_id', 'requested_by', 'submitted_by', 'submitted_at', 'approved_by', 'approved_at', 'rejection_reason', 'revision_reason', 'project_id', 'currency_id', 'total_planned_cost'}
+        if any('default_' + key in self.env.context for key in protected | {'state'}):
+            raise UserError(_('Workflow metadata cannot be supplied through context.'))
+        vals_list = [dict(v, site_id=v.get('site_id') or self.env.context.get('default_site_id')) for v in vals_list]
         with self.env.cr.savepoint():
             sites = self.env['gt.smc.site'].browse([v.get('site_id') for v in vals_list if v.get('site_id')])
             lock_sites(sites)
@@ -64,9 +67,10 @@ class Plan(models.Model):
                     raise UserError(_('Plan identity and workflow metadata are managed by business actions.'))
                 site = self.env['gt.smc.site'].browse(vals.get('site_id'))
                 site.check_access('read')
-                if self.search_count([('site_id', '=', site.id)]):
+                existing = self.search([('site_id', '=', site.id)], order='revision_number desc')
+                if existing.filtered(lambda p: p.state != 'cancelled' or p.previous_revision_id):
                     raise UserError(_('Use Create Revision on the approved plan to create subsequent baselines.'))
-                data = dict(vals, name=self._reference(site.company_id), requested_by=self.env.uid)
+                data = dict(vals, name=self._reference(site.company_id), requested_by=self.env.uid, revision_number=(existing[:1].revision_number + 1) if existing else 1)
                 prepared.append(data)
             plans = super().create(prepared)
             plans._validate_plan()
@@ -215,7 +219,7 @@ class Plan(models.Model):
     def unlink(self):
         require_manager(self.env)
         self._lock()
-        if any(p.state != 'draft' or p.previous_revision_id for p in self):
+        if any(p.state != 'draft' or p.previous_revision_id for p in self) or self.env['gt.smc.audit'].search_count([('plan_id', 'in', self.ids)]):
             raise UserError(_('Plans with workflow or revision history cannot be deleted.'))
         return super().unlink()
 

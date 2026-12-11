@@ -22,7 +22,7 @@ that site (for example as a supervisor holding both roles).
 Material Controller: read sites, plans and financial fields in enabled companies;
 no approval or modification authority. Company access grants controller scope.
 Site Material Administrator: manager capabilities across enabled companies.
-Role provisioning remains under standard Odoo access administration in this phase.
+Module administrators can assign only module roles through Configuration / Site Material Roles. Target users must be internal and entirely within the administrator enabled company scope. Standard Odoo administration provisions the first administrator.
 All six roles imply an internal module-reader role. Costs are ORM field-group
 restricted to managers, controllers and module administrators, including exports.
 Company and assignment restrictions intersect globally in Odoo 20 ir.access.
@@ -98,3 +98,4 @@ permissions and currency contracts. Visual/CSS/responsive checks are unobserved.
 The phase report records exact results and pending criteria. Remove .test/ only
 in the final delivery phase after reporting final evidence. No release ZIP or
 Apps Store index.html is created in this phase.
+

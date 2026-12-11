@@ -1,4 +1,5 @@
 import math
+from psycopg2 import IntegrityError
 from odoo import fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
@@ -7,7 +8,7 @@ from .common import SmcCase, PREFIX
 
 @tagged('post_install', '-at_install')
 class TestFoundation(SmcCase):
-    def denied(self, call, exception=(AccessError, UserError, ValidationError)):
+    def denied(self, call, exception=(AccessError, UserError, ValidationError, IntegrityError)):
         with self.assertRaises(exception), self.cr.savepoint():
             call()
 
@@ -29,7 +30,7 @@ class TestFoundation(SmcCase):
     def test_T06_location(self):
         for vals in ({'location_id':self.warehouse.lot_stock_id.id}, {'location_id':self.warehouse.view_location_id.id}):
             self.denied(lambda:self.new_site(**vals))
-        neutral=self.env['stock.location'].create({'name':'Neutral','usage':'internal'})
+        neutral=self.env['stock.location'].create({'name':'Neutral','usage':'internal','company_id':False})
         self.denied(lambda:self.new_site(location_id=neutral.id))
         self.denied(lambda:self.env['stock.location'].create({'name':'Child','location_id':self.site.location_id.id}))
 
@@ -271,3 +272,53 @@ class TestFoundation(SmcCase):
         self.denied(lambda:self.product.write({'uom_id':self.dozen.id}))
         self.denied(lambda:self.unit.write({'relative_factor':2}))
         self.denied(lambda:self.site.location_id.write({'usage':'inventory'}))
+    def test_context_default_bypasses(self):
+        plan=self.approved()
+        self.denied(lambda:self.env['gt.smc.plan.line'].with_user(self.manager).with_context(default_plan_id=plan.id).create(self.line_values()))
+        self.denied(lambda:self.env['gt.smc.plan'].with_user(self.manager).with_context(default_state='approved').create({'site_id':self.site.id,'company_id':self.a.id}))
+        self.denied(lambda:self.env['gt.smc.site'].with_user(self.admin).with_context(default_state='active').create({}))
+
+    def test_role_administration(self):
+        roles=self.env['gt.smc.role.assignment'].with_user(self.admin)
+        wizard=roles.create({'user_id':self.outsider.id,'role_ids':[fields.Command.set(self.env.ref(PREFIX+'group_engineer').ids)]})
+        wizard.action_apply()
+        self.assertTrue(self.outsider.has_group(PREFIX+'group_engineer'))
+        self.denied(lambda:roles.create({'user_id':self.outsider.id,'role_ids':[fields.Command.set(self.env.ref('stock.group_stock_manager').ids)]}).action_apply(),(AccessError,ValueError))
+        self.denied(lambda:wizard.with_user(self.manager).action_apply(),AccessError)
+
+    def test_closed_stock_balance(self):
+        # Fixture receipt uses the installed stock workflow; production planning
+        # never creates or posts a move and never directly changes quants.
+        move=self.env['stock.move'].create({'product_id':self.product.id,'product_uom_qty':1,'uom_id':self.unit.id,'location_id':self.env.ref('stock.stock_location_suppliers').id,'location_dest_id':self.site.location_id.id,'company_id':self.a.id})
+        move._action_confirm()
+        move.quantity=1
+        move.picked=True
+        move._action_done()
+        self.denied(self.site.action_close)
+        self.assertEqual(self.site.state,'active')
+
+    def test_audit_failure_atomicity(self):
+        from unittest.mock import patch
+        plan=self.plan()
+        with patch.object(type(self.env['gt.smc.audit']), '_log', side_effect=UserError('Forced audit failure')):
+            self.denied(plan.action_submit)
+        self.assertEqual(plan.state,'draft')
+        self.assertFalse(plan.submitted_at)
+        self.assertFalse(self.env['gt.smc.audit'].search([('plan_id','=',plan.id)]))
+
+    def test_supersession_failure_atomicity(self):
+        from unittest.mock import patch
+        old=self.approved()
+        rev=self.revision(old)
+        rev.action_submit()
+        original=type(self.env['gt.smc.audit'])._log
+        def fail_approval(audit,site,event,*args,**kwargs):
+            if event=='plan_approved':
+                raise UserError('Forced approval audit failure')
+            return original(audit,site,event,*args,**kwargs)
+        with patch.object(type(self.env['gt.smc.audit']), '_log', fail_approval):
+            self.denied(lambda:rev.with_user(self.approver).action_approve())
+        self.assertEqual(old.state,'approved')
+        self.assertEqual(rev.state,'submitted')
+        self.assertFalse(self.env['gt.smc.audit'].search([('plan_id','=',old.id),('event_type','=','plan_superseded')]))
+

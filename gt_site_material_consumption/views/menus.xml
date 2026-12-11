@@ -7,4 +7,5 @@
 <menuitem id="menu_site_configuration" name="Site Configuration" parent="menu_configuration" action="action_sites"/>
 <menuitem id="menu_reporting" name="Reporting" parent="menu_root" sequence="30" groups="group_manager,group_controller"/>
 <menuitem id="menu_audit" name="Approval History" parent="menu_reporting" action="action_audit"/>
-</odoo>
+<menuitem id="menu_roles" name="Site Material Roles" parent="menu_configuration" action="action_roles" groups="group_admin"/></odoo>
+

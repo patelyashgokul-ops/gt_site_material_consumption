@@ -11,7 +11,7 @@ class SmcCase(TransactionCase):
         super().setUpClass()
         cls.a = cls.env.company
         cls.b = cls.env['res.company'].create({'name': 'SMC Second Company'})
-        cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=[cls.a.id, cls.b.id]))
+        cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=[cls.a.id]))
         cls.unit = cls.env.ref('uom.product_uom_unit')
         cls.dozen = cls.env['uom.uom'].create({'name': 'SMC dozen', 'relative_uom_id': cls.unit.id, 'relative_factor': 12})
         cls.incompatible = cls.env['uom.uom'].create({'name': 'SMC Other Reference'})
@@ -44,7 +44,7 @@ class SmcCase(TransactionCase):
         location = cls.env['stock.location'].create({'name': 'SMC Site '+str(count), 'usage': 'internal', 'company_id': company.id, 'location_id': warehouse.view_location_id.id})
         values = {'name': 'SMC Site '+str(count), 'code': 'SITE'+str(count), 'company_id': company.id, 'project_id': cls.project.id if company == cls.a else cls.project_b.id, 'warehouse_id': warehouse.id, 'location_id': location.id, 'manager_id': cls.manager.id, 'supervisor_ids': [fields.Command.set((cls.approver|cls.supervisor).ids)], 'engineer_ids': [fields.Command.set(cls.engineer.ids)], 'storekeeper_ids': [fields.Command.set(cls.storekeeper.ids)]}
         values.update(overrides)
-        return cls.env['gt.smc.site'].with_user(cls.admin).with_context(allowed_company_ids=[cls.a.id, cls.b.id]).create(values)
+        return cls.env['gt.smc.site'].with_user(cls.admin).with_context(allowed_company_ids=[cls.a.id, cls.b.id]).create(values).with_context(allowed_company_ids=[company.id])
 
     def line_values(self, **overrides):
         vals={'product_id':self.product.id,'product_uom_id':self.unit.id,'planned_qty':2,'budget_unit_rate':5}

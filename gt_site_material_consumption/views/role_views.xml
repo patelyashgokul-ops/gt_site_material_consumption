@@ -1,0 +1,4 @@
+<odoo>
+<record id="view_role_assignment_form" model="ir.ui.view"><field name="name">gt.smc.role.assignment.form</field><field name="model">gt.smc.role.assignment</field><field name="arch" type="xml"><form><group><field name="user_id"/><field name="role_ids" widget="many2many_tags" options="{'no_create': True}"/></group><footer><button name="action_apply" string="Apply Roles" type="object" class="oe_highlight"/><button string="Cancel" special="cancel"/></footer></form></field></record>
+<record id="action_roles" model="ir.actions.act_window"><field name="name">Site Material Roles</field><field name="res_model">gt.smc.role.assignment</field><field name="view_mode">form</field><field name="target">new</field></record>
+</odoo>

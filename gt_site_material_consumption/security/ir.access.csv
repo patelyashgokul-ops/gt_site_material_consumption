@@ -22,3 +22,4 @@ access_standard_stock_location,stock.location.smc.read,stock.location,group_user
 access_standard_product_product,product.product.smc.read,product.product,group_user,r,
 access_standard_product_template,product.template.smc.read,product.template,group_user,r,
 access_standard_uom_uom,uom.uom.smc.read,uom.uom,group_user,r,
+access_role_assignment_admin,role.assignment.admin,gt.smc.role.assignment,group_admin,crud,
