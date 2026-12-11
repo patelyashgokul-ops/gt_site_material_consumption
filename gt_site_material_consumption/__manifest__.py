@@ -1,0 +1,19 @@
+{
+    'name': 'Site Material Consumption',
+    'summary': 'Controlled site configuration and immutable material plan baselines',
+    'version': '20.0.1.0.0',
+    'author': 'Golok Technology',
+    'maintainer': 'Golok Technology',
+    'website': 'mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo&body=Application%3A%20Site%20Material%20Consumption',
+    'support': 'patelyash.gokul@gmail.com',
+    'category': 'Supply Chain/Inventory',
+    'license': 'OPL-1',
+    'price': 149.0,
+    'currency': 'USD',
+    'depends': ['stock', 'project', 'mail'],
+    'data': ['security/groups.xml', 'security/ir.access.csv', 'views/site_views.xml',
+             'views/plan_views.xml', 'views/audit_views.xml', 'views/menus.xml'],
+    'application': True,
+    'installable': True,
+}
+

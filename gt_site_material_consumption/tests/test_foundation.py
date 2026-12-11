@@ -1,0 +1,273 @@
+import math
+from odoo import fields
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests import tagged
+from .common import SmcCase, PREFIX
+
+
+@tagged('post_install', '-at_install')
+class TestFoundation(SmcCase):
+    def denied(self, call, exception=(AccessError, UserError, ValidationError)):
+        with self.assertRaises(exception), self.cr.savepoint():
+            call()
+
+    def test_T01_install(self):
+        self.assertEqual(self.env['ir.module.module'].search([('name','=','gt_site_material_consumption')]).state,'installed')
+
+    def test_T02_site(self):
+        self.assertEqual(self.new_site().state,'draft')
+
+    def test_T03_missing_company(self):
+        self.denied(lambda:self.new_site(company_id=False))
+
+    def test_T04_cross_project(self):
+        self.denied(lambda:self.new_site(project_id=self.project_b.id))
+
+    def test_T05_cross_warehouse(self):
+        self.denied(lambda:self.new_site(warehouse_id=self.warehouse_b.id))
+
+    def test_T06_location(self):
+        for vals in ({'location_id':self.warehouse.lot_stock_id.id}, {'location_id':self.warehouse.view_location_id.id}):
+            self.denied(lambda:self.new_site(**vals))
+        neutral=self.env['stock.location'].create({'name':'Neutral','usage':'internal'})
+        self.denied(lambda:self.new_site(location_id=neutral.id))
+        self.denied(lambda:self.env['stock.location'].create({'name':'Child','location_id':self.site.location_id.id}))
+
+    def test_T07_duplicate_location(self):
+        self.denied(lambda:self.new_site(location_id=self.site.location_id.id))
+
+    def test_T08_duplicate_code(self):
+        self.denied(lambda:self.new_site(code=self.site.code))
+
+    def test_T09_dates(self):
+        self.denied(lambda:self.new_site(date_start='2026-12-12',date_end='2026-12-11'))
+
+    def test_T10_tolerance(self):
+        for value in (-1,101,math.inf,math.nan):
+            self.denied(lambda:self.new_site(consumption_tolerance=value))
+
+    def test_T11_unauthorized_activation(self):
+        site=self.new_site()
+        for user in (self.engineer,self.supervisor,self.storekeeper,self.controller,self.outsider):
+            self.denied(lambda:site.with_user(user).action_activate())
+
+    def test_T12_plan(self):
+        self.assertEqual(self.plan().state,'draft')
+
+    def test_T13_quantity(self):
+        for value in (0,-1,math.inf,math.nan):
+            self.denied(lambda:self.plan(line_ids=[fields.Command.create(self.line_values(planned_qty=value))]))
+
+    def test_T14_rate(self):
+        for value in (-1,math.inf,math.nan):
+            self.denied(lambda:self.plan(line_ids=[fields.Command.create(self.line_values(budget_unit_rate=value))]))
+
+    def test_T15_product(self):
+        self.denied(lambda:self.plan(line_ids=[fields.Command.create(self.line_values(product_id=self.service.id))]))
+
+    def test_T16_uom(self):
+        self.denied(lambda:self.plan(line_ids=[fields.Command.create(self.line_values(product_uom_id=self.incompatible.id))]))
+
+    def test_T17_quantity_normalization(self):
+        plan=self.plan(line_ids=[fields.Command.create(self.line_values(product_uom_id=self.dozen.id,planned_qty=2.12345))])
+        self.assertAlmostEqual(plan.line_ids.normalized_qty,25.4814)
+
+    def test_T18_rate_normalization(self):
+        plan=self.plan(line_ids=[fields.Command.create(self.line_values(product_uom_id=self.dozen.id,budget_unit_rate=60))])
+        self.assertEqual(plan.line_ids.normalized_budget_rate,5)
+
+    def test_T19_duplicate_lines(self):
+        for task in (False,self.task.id):
+            self.denied(lambda:self.plan(line_ids=[fields.Command.create(self.line_values(task_id=task)),fields.Command.create(self.line_values(task_id=task))]))
+
+    def test_T20_task(self):
+        self.denied(lambda:self.plan(line_ids=[fields.Command.create(self.line_values(task_id=self.task_b.id))]))
+
+    def test_T21_cost(self):
+        plan=self.plan()
+        self.assertEqual(plan.total_planned_cost,10)
+        self.assertEqual(plan.line_ids.planned_subtotal,10)
+
+    def test_T22_submit(self):
+        plan=self.plan()
+        plan.action_submit()
+        self.assertEqual(plan.submitted_by,self.manager)
+        self.assertTrue(plan.submitted_at)
+        self.assertEqual(plan.state,'submitted')
+
+    def test_T23_empty_submit(self):
+        self.denied(lambda:self.plan(empty=True).action_submit())
+
+    def test_T24_unauthorized_approve(self):
+        plan=self.plan()
+        plan.action_submit()
+        for user in (self.engineer,self.supervisor,self.storekeeper,self.controller,self.outsider):
+            self.denied(lambda:plan.with_user(user).action_approve())
+
+    def test_T25_self_approve(self):
+        plan=self.plan()
+        plan.action_submit()
+        self.denied(plan.action_approve)
+
+    def test_T26_approve(self):
+        plan=self.approved()
+        self.assertEqual(plan.state,'approved')
+        self.assertEqual(plan.approved_by,self.approver)
+        self.assertTrue(plan.approved_at)
+
+    def test_T27_header_immutable(self):
+        self.denied(lambda:self.approved().write({'notes':'changed'}))
+
+    def test_T28_line_immutable(self):
+        self.denied(lambda:self.approved().line_ids.write({'planned_qty':999}))
+
+    def test_T29_child_create(self):
+        plan=self.approved()
+        self.denied(lambda:self.env['gt.smc.plan.line'].with_user(self.manager).create(dict(self.line_values(),plan_id=plan.id)))
+        self.denied(lambda:plan.write({'line_ids':[fields.Command.create(self.line_values())]}))
+
+    def test_T30_child_delete(self):
+        self.denied(lambda:self.approved().line_ids.unlink())
+
+    def test_T31_state_and_metadata_bypass(self):
+        plan=self.plan()
+        for field,value in [('state','approved'),('approved_by',self.approver.id),('revision_number',2),('requested_by',self.approver.id)]:
+            self.denied(lambda:plan.with_context(smc_trusted=True).write({field:value}))
+        self.denied(lambda:self.plan(state='approved'))
+        self.denied(lambda:self.site.write({'state':'closed'}))
+
+    def test_T32_revision(self):
+        old=self.approved()
+        rev=self.revision(old)
+        self.assertEqual(rev.previous_revision_id,old)
+        self.assertEqual(rev.revision_number,2)
+        self.assertEqual(rev.state,'draft')
+        self.assertEqual(rev.line_ids.planned_qty,old.line_ids.planned_qty)
+
+    def test_T33_history(self):
+        old=self.approved()
+        rev=self.revision(old)
+        rev.line_ids.write({'planned_qty':100})
+        self.assertEqual(old.line_ids.planned_qty,2)
+        self.assertEqual(old.state,'approved')
+
+    def test_T34_supersession(self):
+        old=self.approved()
+        rev=self.revision(old)
+        rev.action_submit()
+        rev.with_user(self.approver).action_approve()
+        self.assertEqual(old.state,'superseded')
+        self.assertEqual(rev.state,'approved')
+        self.denied(lambda:old.line_ids.write({'notes':'changed'}))
+
+    def test_T35_failed_revision_rollback(self):
+        old=self.approved()
+        rev=self.revision(old)
+        rev.action_submit()
+        self.denied(rev.action_approve)
+        self.assertEqual(old.state,'approved')
+        self.assertEqual(rev.state,'submitted')
+        self.assertFalse(rev.approved_at)
+
+    def test_T36_unique_current_database(self):
+        old=self.approved()
+        rev=self.revision(old)
+        # Exercise the database index itself, independently of Python guards.
+        from psycopg2 import IntegrityError
+        with self.assertRaises(IntegrityError),self.cr.savepoint():
+            self.cr.execute("UPDATE gt_smc_plan SET state='approved' WHERE id=%s",[rev.id])
+        self.assertEqual(old.state,'approved')
+
+    def test_T37_stale_revision(self):
+        old=self.approved()
+        rev=self.revision(old)
+        rev.action_submit()
+        # Simulate a stale baseline using SQL only inside the rolled-back test.
+        self.cr.execute("UPDATE gt_smc_plan SET state='superseded' WHERE id=%s",[old.id])
+        old.invalidate_recordset()
+        self.denied(lambda:rev.with_user(self.approver).action_approve())
+
+    def test_T38_company_isolation(self):
+        site=self.new_site(company_id=self.b.id,manager_id=self.admin.id,supervisor_ids=[],engineer_ids=[],storekeeper_ids=[])
+        self.denied(lambda:site.with_user(self.manager).with_context(allowed_company_ids=[self.a.id]).read(['name']))
+        self.assertFalse(self.env['gt.smc.site'].with_user(self.manager).search([('id','=',site.id)]))
+
+    def test_T39_assignment(self):
+        other=self.new_site(manager_id=self.admin.id,supervisor_ids=[],engineer_ids=[],storekeeper_ids=[])
+        self.denied(lambda:other.with_user(self.engineer).read(['name']))
+        self.denied(lambda:other.with_user(self.manager).action_activate())
+        self.assertEqual(self.site.with_user(self.engineer).name,self.site.name)
+
+    def test_T40_financial_access(self):
+        plan=self.plan()
+        for user in (self.engineer,self.supervisor,self.storekeeper):
+            self.denied(lambda:plan.with_user(user).read(['total_planned_cost']),AccessError)
+            self.denied(lambda:plan.line_ids.with_user(user).read(['budget_unit_rate']),AccessError)
+            self.assertNotIn('budget_unit_rate',plan.line_ids.with_user(user).fields_get())
+        self.assertEqual(plan.with_user(self.controller).total_planned_cost,10)
+
+    def test_T41_audit(self):
+        plan=self.approved()
+        audit=self.env['gt.smc.audit'].search([('plan_id','=',plan.id),('event_type','=','plan_approved')])
+        self.assertEqual(len(audit),1)
+        self.assertEqual(audit.user_id,self.approver)
+        self.assertEqual((audit.previous_state,audit.new_state),('submitted','approved'))
+        self.assertEqual(audit.company_id,self.a)
+
+    def test_T42_audit_tamper(self):
+        plan=self.approved()
+        audit=self.env['gt.smc.audit'].search([('plan_id','=',plan.id)],limit=1)
+        self.denied(lambda:audit.write({'reason':'tampered'}),AccessError)
+        self.denied(audit.unlink,AccessError)
+        self.denied(lambda:self.env['gt.smc.audit'].with_user(self.manager).create({}),AccessError)
+
+    def test_T43_delete_approved(self):
+        self.denied(self.approved().unlink)
+
+    def test_T44_no_stock(self):
+        before=(self.env['stock.move'].search_count([]),self.env['stock.quant'].search_count([]))
+        self.approved()
+        self.assertEqual(before,(self.env['stock.move'].search_count([]),self.env['stock.quant'].search_count([])))
+
+    def test_T45_closed_site(self):
+        self.site.action_close()
+        self.denied(self.plan)
+        self.denied(self.site.action_activate)
+
+    def test_T48_batch_protection(self):
+        plan=self.approved()
+        rev=self.revision(plan)
+        self.denied(lambda:(plan|rev).write({'notes':'batch'}))
+        self.assertFalse(rev.notes)
+        self.denied(lambda:(plan.line_ids|rev.line_ids).unlink())
+        self.assertTrue(rev.line_ids.exists())
+
+    def test_T49_rejection_reason(self):
+        plan=self.plan()
+        plan.action_submit()
+        self.denied(lambda:plan.with_user(self.approver).action_reject(' '))
+        plan.with_user(self.approver).action_reject('Needs review')
+        self.assertEqual(plan.rejection_reason,'Needs review')
+        plan.action_reset_draft()
+        self.assertEqual(plan.state,'draft')
+
+    def test_backend_ui_contract(self):
+        from lxml import etree
+        for user in (self.engineer,self.supervisor,self.storekeeper,self.manager,self.controller,self.admin):
+            for model,view in [('gt.smc.site','view_site_form'),('gt.smc.plan','view_plan_form')]:
+                data=self.env[model].with_user(user).get_view(self.env.ref(PREFIX+view).id,'form')
+                arch=etree.fromstring(data['arch'])
+                self.assertTrue(arch.xpath('//field[@name="state"]'))
+                if user in (self.engineer,self.supervisor,self.storekeeper):
+                    self.assertFalse(arch.xpath('//field[@name="total_planned_cost"]'))
+                    self.assertFalse(arch.xpath('//field[@name="budget_unit_rate"]'))
+        plan=self.plan()
+        line=self.env['gt.smc.plan.line'].new({'plan_id':plan.id,'product_id':self.product.id})
+        line._onchange_product()
+        self.assertEqual(line.product_uom_id,self.unit)
+
+    def test_master_data_protection(self):
+        self.approved()
+        self.denied(lambda:self.product.write({'uom_id':self.dozen.id}))
+        self.denied(lambda:self.unit.write({'relative_factor':2}))
+        self.denied(lambda:self.site.location_id.write({'usage':'inventory'}))

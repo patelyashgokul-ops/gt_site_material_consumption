@@ -1,0 +1,72 @@
+from odoo import _, api, models
+from odoo.exceptions import UserError
+
+
+class StockLocation(models.Model):
+    _inherit = 'stock.location'
+
+    def _smc_check_change(self, parent_ids=()):
+        sites = self.env['gt.smc.site'].sudo().with_context(active_test=False).search([])
+        protected = sites.location_id
+        for location in self:
+            if any(location.parent_path and site.location_id.parent_path.startswith(location.parent_path) for site in sites):
+                raise UserError(_('Stock hierarchies assigned to sites cannot be changed.'))
+        if set(parent_ids) & set(protected.ids):
+            raise UserError(_('A site stock location must remain a leaf location.'))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        parents = [v['location_id'] for v in vals_list if v.get('location_id')]
+        if parents:
+            self.env.cr.execute('SELECT id FROM stock_location WHERE id IN %s ORDER BY id FOR UPDATE', [tuple(parents)])
+            self._smc_check_change(parents)
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if {'location_id', 'company_id', 'usage', 'active'} & vals.keys():
+            self.env.cr.execute('SELECT id FROM stock_location WHERE id IN %s ORDER BY id FOR UPDATE', [tuple(self.ids)])
+            self._smc_check_change([vals['location_id']] if vals.get('location_id') else [])
+        return super().write(vals)
+
+    def unlink(self):
+        self._smc_check_change()
+        return super().unlink()
+
+
+class ProductTemplate(models.Model):
+    _inherit = 'product.template'
+
+    def write(self, vals):
+        if {'uom_id', 'company_id', 'type', 'is_storable'} & vals.keys():
+            if self.env['gt.smc.plan.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)]):
+                raise UserError(_('Products used in material plans cannot change inventory identity.'))
+        return super().write(vals)
+
+
+class Uom(models.Model):
+    _inherit = 'uom.uom'
+
+    def write(self, vals):
+        if {'relative_factor', 'relative_uom_id', 'factor'} & vals.keys():
+            descendants = self.sudo().search([('id', 'child_of', self.ids)])
+            if self.env['gt.smc.plan.line'].sudo().search_count(['|', ('product_uom_id', 'in', descendants.ids), ('normalized_uom_id', 'in', descendants.ids)]):
+                raise UserError(_('Units used in material plans cannot change conversion factors.'))
+        return super().write(vals)
+
+
+class Project(models.Model):
+    _inherit = 'project.project'
+
+    def write(self, vals):
+        if 'company_id' in vals and self.env['gt.smc.site'].sudo().with_context(active_test=False).search_count([('project_id', 'in', self.ids)]):
+            raise UserError(_('Projects assigned to sites cannot change company.'))
+        return super().write(vals)
+
+
+class Task(models.Model):
+    _inherit = 'project.task'
+
+    def write(self, vals):
+        if {'project_id', 'company_id'} & vals.keys() and self.env['gt.smc.plan.line'].sudo().search_count([('task_id', 'in', self.ids)]):
+            raise UserError(_('Tasks used in material plans cannot change project or company.'))
+        return super().write(vals)

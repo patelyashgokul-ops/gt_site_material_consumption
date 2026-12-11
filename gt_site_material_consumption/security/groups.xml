@@ -1,0 +1,10 @@
+<odoo>
+<record id="privilege_smc" model="res.groups.privilege"><field name="name">Site Material Consumption</field><field name="category_id" ref="base.module_category_supply_chain"/></record>
+<record id="group_user" model="res.groups"><field name="name">Site Material User</field><field name="implied_ids" eval="[(4, ref('base.group_user'))]"/></record>
+<record id="group_engineer" model="res.groups"><field name="name">Site Engineer</field><field name="privilege_id" ref="privilege_smc"/><field name="implied_ids" eval="[(4, ref('group_user'))]"/></record>
+<record id="group_supervisor" model="res.groups"><field name="name">Site Supervisor</field><field name="privilege_id" ref="privilege_smc"/><field name="implied_ids" eval="[(4, ref('group_user'))]"/></record>
+<record id="group_storekeeper" model="res.groups"><field name="name">Storekeeper</field><field name="privilege_id" ref="privilege_smc"/><field name="implied_ids" eval="[(4, ref('group_user'))]"/></record>
+<record id="group_manager" model="res.groups"><field name="name">Project Manager</field><field name="privilege_id" ref="privilege_smc"/><field name="implied_ids" eval="[(4, ref('group_user'))]"/></record>
+<record id="group_controller" model="res.groups"><field name="name">Material Controller</field><field name="privilege_id" ref="privilege_smc"/><field name="implied_ids" eval="[(4, ref('group_user'))]"/></record>
+<record id="group_admin" model="res.groups"><field name="name">Site Material Administrator</field><field name="privilege_id" ref="privilege_smc"/><field name="implied_ids" eval="[(4, ref('group_user')), (4, ref('group_manager'))]"/></record>
+</odoo>
