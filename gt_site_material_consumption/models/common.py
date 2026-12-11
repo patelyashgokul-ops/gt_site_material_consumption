@@ -19,4 +19,8 @@ def lock_sites(sites):
     if sites:
         sites.env.cr.execute('SELECT id FROM gt_smc_site WHERE id IN %s ORDER BY id FOR UPDATE',
                              [tuple(sites.ids)])
+        # Advance the MVCC row version: Odoo uses REPEATABLE READ, so a mere
+        # FOR UPDATE lock can leave a waiting editor with a stale plan snapshot.
+        sites.env.cr.execute('UPDATE gt_smc_site SET write_date = write_date WHERE id IN %s',
+                             [tuple(sites.ids)])
         sites.invalidate_recordset()

@@ -1,0 +1,100 @@
+Site Material Consumption
+=========================
+Publisher: Golok Technology | Version: 20.0.1.0.0 | Odoo 20 Community
+Support: patelyash.gokul@gmail.com | Commercial price: USD 149 | License: OPL-1
+
+Phase 1 provides site configuration, material planning, approval history and
+controlled immutable revisions. Issuing stock is never actual consumption.
+Planning creates no stock moves, reservations, quant updates or accounting entries.
+
+Install in an Odoo 20 Community custom addons path; update the Apps list and install
+Site Material Consumption. Dependencies are stock, project and mail only. Assign
+module roles through the standard Users / Access Rights administration screen.
+No stock manager, accounting, Enterprise or third-party groups are implied.
+A system access administrator must provision the first Site Material Administrator.
+
+Role permissions
+----------------
+Engineer, Supervisor, Storekeeper: read assigned sites and material quantities.
+Project Manager: configure assigned sites; create, submit, independently approve,
+reject, cancel and revise plans. Independent reviewers must also be assigned to
+that site (for example as a supervisor holding both roles).
+Material Controller: read sites, plans and financial fields in enabled companies;
+no approval or modification authority. Company access grants controller scope.
+Site Material Administrator: manager capabilities across enabled companies.
+Role provisioning remains under standard Odoo access administration in this phase.
+All six roles imply an internal module-reader role. Costs are ORM field-group
+restricted to managers, controllers and module administrators, including exports.
+Company and assignment restrictions intersect globally in Odoo 20 ir.access.
+Only scoped audit creation and sequence provisioning elevate; authorization and
+company checks occur first. No context key bypasses workflow protections.
+
+Operating workflow
+------------------
+Create a draft site with its company project, warehouse and dedicated company
+internal leaf location. Assign users with company access and matching roles.
+Activate the site. Create one draft plan and positive goods quantities with
+nonnegative budget rates. Select compatible UoMs with a common reference tree.
+Submit; a different authorized manager approves. Rejection requires a reason;
+return rejected plans to draft before editing. Approved/superseded plans and their
+lines are immutable. Submitted and cancelled documents are also locked.
+Create Revision from the current approved plan, supplying a reason. Edit the copy;
+the old plan remains current until independent approval atomically supersedes it.
+Only one open plan per site is permitted (stronger than one per predecessor).
+Cancelled revisions retain their numbers; subsequent revisions get max+1.
+Draft initial plans may be deleted only before any workflow/audit history exists.
+Close sites only after resolving open plans and clearing physical/reserved stock.
+
+Baseline selection and future contracts
+--------------------------------------
+Use effective_date explicitly, with approved_at as the actual activation instant.
+For an event, select the most recent successfully approved revision whose effective
+date is on/before the event date AND approved_at is on/before the event timestamp.
+Include historical superseded revisions when selecting a historical baseline.
+A superseded predecessor remains applicable until its successor's effective date
+and approval instant. Approvals cannot backdate an effective date; future-dated
+approvals require downstream selection to fall back to the predecessor until then.
+Every approved consumption transaction in later phases MUST persist plan_id and
+line_id; never dynamically replace historical baseline references. Lock the site
+when choosing the baseline and approving/posting the transaction.
+
+Extension hooks: gt.smc.site._ensure_operational(), _check_closure(), plan
+_validate_plan(), line _validate_lines(), and private audit _log(). All business
+operations lock site rows in ID order, then invalidate caches and revalidate.
+PostgreSQL UniqueIndex enforces one current approval, one open revision and
+product/task uniqueness (including absent task); a UNIQUE constraint enforces
+site revision numbers. Transaction savepoints cover batch actions, audit and
+supersession; business methods never commit. Serialization errors may require
+standard Odoo transaction retry. Revision numbers are site-scoped; sequence
+references use company-specific ir.sequence provisioned under an advisory lock.
+
+Future integrations must track requested issue, completed issue, pending
+consumption, approved consumption, completed inventory consumption and completed
+returns separately. Standard completed stock moves are the inventory truth.
+In this installed Odoo 20 source: stock.move uses product_uom_qty for demand,
+uom_id for its unit, quantity for executed move-line quantity and
+quantity_product_uom for product-unit quantity; _action_confirm(merge=True,
+merge_into=False, create_proc=True) and _action_done(cancel_backorder=False) are
+standard internal integration methods. Use supported picking workflows rather
+than fabricating moves or directly updating stock.quant.
+
+Future destination configuration: company-specific dedicated internal site
+location; separately configured non-inventory consumption location; separate
+approved wastage destination. Validate valuation behavior against the actual
+installed stock/accounting integration before implementing posting. Budget-rate
+usage variance is operational analysis and does not replace inventory valuation
+or accounting. Extend closure validation for pending transfers/consumption,
+returns, corrections, reversals and reconciliation discrepancies.
+
+Testing and delivery
+--------------------
+Odoo-discovered tests live in tests/. Development runners, isolated database names,
+logs and evidence live in .test/. Run with the project virtualenv:
+    python .test/run.py install
+    python .test/run.py update
+Runners create or use only their named gt_smc_p1_* database; no customer database.
+UI verification is backend view architecture, metadata, domains, onchange,
+permissions and currency contracts. Visual/CSS/responsive checks are unobserved.
+The phase report records exact results and pending criteria. Remove .test/ only
+in the final delivery phase after reporting final evidence. No release ZIP or
+Apps Store index.html is created in this phase.
