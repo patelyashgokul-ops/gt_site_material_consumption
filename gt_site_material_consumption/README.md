@@ -20,7 +20,9 @@ Project Manager: configure assigned sites; create, submit, independently approve
 reject, cancel and revise plans. Independent reviewers must also be assigned to
 that site (for example as a supervisor holding both roles).
 Material Controller: read sites, plans and financial fields in enabled companies;
-no approval or modification authority. Company access grants controller scope.
+no approval or modification authority. Company access grants controller read scope.
+Combining Controller and Manager roles does not expand write/approval access beyond
+assigned sites. Only module administrators have company-wide mutation scope.
 Site Material Administrator: manager capabilities across enabled companies.
 Module administrators can assign only module roles through Configuration / Site Material Roles. Target users must be internal and entirely within the administrator enabled company scope. Standard Odoo administration provisions the first administrator.
 All six roles imply an internal module-reader role. Costs are ORM field-group
@@ -41,6 +43,8 @@ return rejected plans to draft before editing. Approved/superseded plans and the
 lines are immutable. Submitted and cancelled documents are also locked.
 Create Revision from the current approved plan, supplying a reason. Edit the copy;
 the old plan remains current until independent approval atomically supersedes it.
+Client default context values are discarded during controlled revision creation;
+approval/submission metadata starts empty and state is explicitly Draft.
 Only one open plan per site is permitted (stronger than one per predecessor).
 Cancelled revisions retain their numbers; subsequent revisions get max+1.
 Draft initial plans may be deleted only before any workflow/audit history exists.
@@ -62,6 +66,8 @@ when choosing the baseline and approving/posting the transaction.
 Extension hooks: gt.smc.site._ensure_operational(), _check_closure(), plan
 _validate_plan(), line _validate_lines(), and private audit _log(). All business
 operations lock site rows in ID order, then invalidate caches and revalidate.
+Location row versions are also advanced when binding sites and creating/reparenting
+locations, so concurrent hierarchy changes cannot turn a bound leaf into a parent.
 PostgreSQL UniqueIndex enforces one current approval, one open revision and
 product/task uniqueness (including absent task); a UNIQUE constraint enforces
 site revision numbers. Transaction savepoints cover batch actions, audit and

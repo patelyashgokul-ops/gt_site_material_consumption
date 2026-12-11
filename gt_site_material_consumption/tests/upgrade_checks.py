@@ -2,7 +2,8 @@
 from pathlib import Path
 import json
 ROOT=Path.cwd()
-prior=json.loads((ROOT/'.test/concurrency_results.json').read_text())
+reference=ROOT/'.test/concurrency_initial_baseline.json'
+prior=json.loads((reference if reference.exists() else ROOT/'.test/concurrency_results.json').read_text())
 assert env.cr.dbname==prior['database'] and env.cr.dbname.startswith('gt_smc_p1_')
 snapshot=prior['upgrade_snapshot']
 plan=env['gt.smc.plan'].browse(snapshot['plan_id'])
