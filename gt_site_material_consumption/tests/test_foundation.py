@@ -380,3 +380,22 @@ class TestFoundation(SmcCase):
     def test_negative_uom_conversion(self):
         unit=self.env['uom.uom'].create({'name':'SMC Negative Unit','relative_uom_id':self.unit.id,'relative_factor':-2})
         self.denied(lambda:self.plan(line_ids=[fields.Command.create(self.line_values(product_uom_id=unit.id))]))
+    def test_combined_controller_manager_assignment(self):
+        self.controller.write({'group_ids':[fields.Command.link(self.env.ref(PREFIX+'group_manager').id)]})
+        site=self.new_site(manager_id=self.admin.id,supervisor_ids=[],engineer_ids=[],storekeeper_ids=[])
+        restricted=site.with_user(self.controller)
+        self.assertEqual(restricted.name,site.name)
+        self.denied(lambda:restricted.write({'notes':'Unassigned change'}),AccessError)
+        self.denied(restricted.action_activate,AccessError)
+        self.denied(lambda:self.env['gt.smc.plan'].with_user(self.controller).create({'site_id':self.site.id,'company_id':self.a.id}),AccessError)
+        plan=self.plan()
+        plan.action_submit()
+        self.denied(lambda:plan.with_user(self.controller).action_approve(),AccessError)
+
+    def test_assigned_combined_controller_manager(self):
+        self.approver.write({'group_ids':[fields.Command.link(self.env.ref(PREFIX+'group_controller').id)]})
+        self.site.with_user(self.approver).write({'notes':'Assigned manager change'})
+        plan=self.plan()
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        self.assertEqual(plan.state,'approved')

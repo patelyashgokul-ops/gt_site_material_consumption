@@ -59,6 +59,7 @@ class Plan(models.Model):
         vals_list = [dict(v, site_id=v.get('site_id') or self.env.context.get('default_site_id')) for v in vals_list]
         with self.env.cr.savepoint():
             sites = self.env['gt.smc.site'].browse([v.get('site_id') for v in vals_list if v.get('site_id')])
+            sites.check_access('write')
             lock_sites(sites)
             sites._ensure_operational()
             prepared = []
