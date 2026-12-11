@@ -53,9 +53,13 @@ class PlanLine(models.Model):
                 raise ValidationError(_('Planned quantity must be finite and strictly positive.'))
             if not math.isfinite(line.budget_unit_rate) or line.budget_unit_rate < 0 or not math.isfinite(line.planned_qty * line.budget_unit_rate):
                 raise ValidationError(_('Budget rate and subtotal must be finite and nonnegative.'))
-            if not line.product_uom_id or not line.product_uom_id.active or not line.product_uom_id._has_common_reference(product.uom_id):
-                raise ValidationError(_('The unit of measure must share the product inventory reference unit.'))
-            if not math.isfinite(line.product_uom_id._compute_quantity(line.planned_qty, product.uom_id, round=False)) or not math.isfinite(line.product_uom_id._compute_price(line.budget_unit_rate, product.uom_id)):
+            if (not line.product_uom_id or not line.product_uom_id.active
+                    or not math.isfinite(line.product_uom_id.factor) or line.product_uom_id.factor <= 0
+                    or not math.isfinite(product.uom_id.factor) or product.uom_id.factor <= 0
+                    or not line.product_uom_id._has_common_reference(product.uom_id)):
+                raise ValidationError(_('The unit of measure must have a finite positive conversion and share the product inventory reference unit.'))
+            normalized = line.product_uom_id._compute_quantity(line.planned_qty, product.uom_id, round=False)
+            if not math.isfinite(normalized) or normalized <= 0 or not math.isfinite(line.product_uom_id._compute_price(line.budget_unit_rate, product.uom_id)):
                 raise ValidationError(_('Normalized quantity and rate must be finite.'))
             if line.task_id and line.task_id.project_id != line.site_id.project_id:
                 raise ValidationError(_('The task must belong to the site project.'))

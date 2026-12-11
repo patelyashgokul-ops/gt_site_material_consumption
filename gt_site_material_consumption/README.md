@@ -26,8 +26,9 @@ Module administrators can assign only module roles through Configuration / Site 
 All six roles imply an internal module-reader role. Costs are ORM field-group
 restricted to managers, controllers and module administrators, including exports.
 Company and assignment restrictions intersect globally in Odoo 20 ir.access.
-Only scoped audit creation and sequence provisioning elevate; authorization and
-company checks occur first. No context key bypasses workflow protections.
+Elevation is limited to scoped audit creation, sequence provisioning, module-role
+assignment and read-only integrity checks. Business writes authorize the user and
+company first; integrity checks return only generic validation errors. No context key bypasses workflow protections.
 
 Operating workflow
 ------------------
@@ -72,7 +73,7 @@ Future integrations must track requested issue, completed issue, pending
 consumption, approved consumption, completed inventory consumption and completed
 returns separately. Standard completed stock moves are the inventory truth.
 In this installed Odoo 20 source: stock.move uses product_uom_qty for demand,
-uom_id for its unit, quantity for executed move-line quantity and
+uom_id for its unit, quantity for move-line quantity (completed execution only once state is done) and
 quantity_product_uom for product-unit quantity; _action_confirm(merge=True,
 merge_into=False, create_proc=True) and _action_done(cancel_backorder=False) are
 standard internal integration methods. Use supported picking workflows rather
@@ -98,4 +99,5 @@ permissions and currency contracts. Visual/CSS/responsive checks are unobserved.
 The phase report records exact results and pending criteria. Remove .test/ only
 in the final delivery phase after reporting final evidence. No release ZIP or
 Apps Store index.html is created in this phase.
+
 

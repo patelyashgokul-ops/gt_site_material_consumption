@@ -377,3 +377,6 @@ class TestFoundation(SmcCase):
         self.assertIn('company_id',self.env['gt.smc.site']._fields['project_id'].domain)
         self.assertIn('project_id',self.env['gt.smc.plan.line']._fields['task_id'].domain)
         self.assertEqual(self.env['gt.smc.plan']._fields['total_planned_cost'].get_currency_field(self.env['gt.smc.plan']),'currency_id')
+    def test_negative_uom_conversion(self):
+        unit=self.env['uom.uom'].create({'name':'SMC Negative Unit','relative_uom_id':self.unit.id,'relative_factor':-2})
+        self.denied(lambda:self.plan(line_ids=[fields.Command.create(self.line_values(product_uom_id=unit.id))]))

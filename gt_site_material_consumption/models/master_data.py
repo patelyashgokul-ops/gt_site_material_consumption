@@ -6,13 +6,16 @@ class StockLocation(models.Model):
     _inherit = 'stock.location'
 
     def _smc_check_change(self, parent_ids=()):
-        sites = self.env['gt.smc.site'].sudo().with_context(active_test=False).search([])
-        protected = sites.location_id
-        for location in self:
-            if any(location.parent_path and site.location_id.parent_path.startswith(location.parent_path) for site in sites):
-                raise UserError(_('Stock hierarchies assigned to sites cannot be changed.'))
-        if set(parent_ids) & set(protected.ids):
-            raise UserError(_('A site stock location must remain a leaf location.'))
+        # Read-only integrity lookup scoped to the affected hierarchy. Hidden
+        # sites must still prevent a stock administrator from breaking a leaf.
+        domain = []
+        if self:
+            domain = [('location_id', 'child_of', self.ids)]
+        if parent_ids:
+            parent_domain = [('location_id', 'in', list(parent_ids))]
+            domain = ['|'] + domain + parent_domain if domain else parent_domain
+        if domain and self.env['gt.smc.site'].sudo().with_context(active_test=False).search_count(domain):
+            raise UserError(_('Site stock locations must remain dedicated leaves and their assigned hierarchies cannot change.'))
 
     @api.model_create_multi
     def create(self, vals_list):

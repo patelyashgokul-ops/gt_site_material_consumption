@@ -74,10 +74,11 @@ class Site(models.Model):
                 raise ValidationError(_('A site must use a dedicated leaf stock location.'))
             if self.env['stock.warehouse'].sudo().search_count([('lot_stock_id', '=', loc.id)]):
                 raise ValidationError(_('A warehouse general stock location cannot be a site.'))
-            others = self.sudo().with_context(active_test=False).search([('id', '!=', site.id)])
-            for other in others:
-                if loc.parent_path.startswith(other.location_id.parent_path) or other.location_id.parent_path.startswith(loc.parent_path):
-                    raise ValidationError(_('Site locations cannot overlap or be shared.'))
+            if self.sudo().with_context(active_test=False).search_count([
+                ('id', '!=', site.id), '|', ('location_id', 'child_of', loc.id),
+                ('location_id', 'parent_of', loc.id),
+            ]):
+                raise ValidationError(_('Site locations cannot overlap or be shared.'))
             if site.date_start and site.date_end and site.date_end < site.date_start:
                 raise ValidationError(_('Site end date cannot precede its start date.'))
             if not math.isfinite(site.consumption_tolerance) or not 0 <= site.consumption_tolerance <= 100:
