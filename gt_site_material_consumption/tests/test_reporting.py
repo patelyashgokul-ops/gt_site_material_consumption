@@ -11,7 +11,7 @@ from time import perf_counter
 
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
-from odoo.tests import tagged
+from odoo.tests import Form, tagged
 from odoo.addons.web.controllers import export
 
 from .common import PREFIX
@@ -171,6 +171,67 @@ class TestReporting(test_consumption.ConsumptionCase):
         w.date_from = w.date_to = fields.Date.context_today(w)
         self.assertEqual(sum(r['consumed'] for r in w._rows('history')), 1000)
         self.assertFalse(w._includes(fields.Datetime.to_datetime(w.date_from) - timedelta(hours=6)))
+        self.assertTrue(w._includes(fields.Datetime.to_datetime(w.date_from) - timedelta(hours=5, minutes=30)))
+        self.assertEqual([r['completed'] for r in w._rows('issue')], [800, 400])
+
+    def test_report_contracts(self):
+        for user in (self.engineer, self.supervisor, self.storekeeper, self.controller, self.manager, self.admin):
+            wizard = self.wizard(user)
+            site = self.site.with_user(user)
+            self.assertEqual(site.action_analysis()['context']['default_site_id'], self.site.id)
+            self.assertEqual(site.reporting_plan_id, self.baseline)
+            self.assertEqual(len(wizard._rows('closure')), 1)
+            allowed = user in (self.controller, self.manager, self.admin)
+            self.assertEqual('budget' in wizard.fields_get(), allowed)
+            if allowed:
+                self.assertEqual(wizard.fields_get(['budget'])['budget']['currency_field'], 'currency_id')
+            graph = wizard.with_context(smc_card='desk', smc_chart=True).action_view()
+            self.assertEqual(graph['views'][0], (self.env.ref(PREFIX + 'chart_stage').id, 'graph'))
+            for layout in ('comparison', 'desk', 'transfers', 'stock', 'snapshot', 'history'):
+                arch = wizard.env['gt.smc.report'].get_view(
+                    view_id=self.env.ref(PREFIX + 'analysis_' + layout).id, view_type='list')['arch']
+                if not allowed:
+                    for field in ('budget', 'rate', 'historical_value', 'usage_value', 'variance_value'):
+                        self.assertNotIn('name="%s"' % field, arch)
+        form = Form(self.env['gt.smc.report.wizard'].with_user(self.controller))
+        form.project_id = self.project
+        form.site_id = self.site
+        form.task_id = self.task
+        form.site_id = False
+        self.assertFalse(form.task_id)
+        form.product_id = self.product
+        form.category_id = self.product.categ_id
+        self.assertFalse(form.product_id)
+        self.assertEqual(form.save().company_id, self.a)
+
+    def test_enabled_companies(self):
+        self.b.currency_id = self.env.ref('base.INR') if self.a.currency_id != self.env.ref('base.INR') else self.env.ref('base.USD')
+        other = self.new_site(company_id=self.b.id, manager_id=self.admin.id,
+                              engineer_ids=[], supervisor_ids=[], storekeeper_ids=[])
+        both = self.env['gt.smc.report.wizard'].with_user(self.admin).with_context(
+            allowed_company_ids=[self.a.id, self.b.id])
+        wizard = both.create(dict(company_id=self.b.id, site_id=other.id))
+        self.assertEqual(wizard.currency_id, self.b.currency_id)
+        self.assertFalse(wizard.material_rows)
+        self.assertFalse(wizard._rows('finance'))
+        with self.assertRaises(AccessError):
+            wizard.with_context(allowed_company_ids=[self.a.id]).action_view()
+        with self.assertRaises(AccessError):
+            both.create(dict(company_id=self.a.id, site_id=other.id)).action_view()
+
+    def test_removed_line(self):
+        self.post(self.review(100))
+        plan = self.revision(self.baseline)
+        plan.line_ids.write(dict(task_id=self.task.id))
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        w = self.wizard()
+        current = w._rows('finance')
+        self.assertEqual(len(current), 2)
+        old, = [r for r in current if not r['task_id']]
+        self.assertEqual((old['consumed'], old['historical_value'], old['basis']), (100, 40000, 'missing'))
+        self.assertNotIn('usage_value', old)
+        self.assertTrue(w.coverage)
 
     def test_unplanned(self):
         self.site.allow_unplanned_issue = True

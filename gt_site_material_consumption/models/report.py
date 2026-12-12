@@ -1,5 +1,6 @@
 """User-owned report slices. Never persist workflow or stock changes here."""
 from collections import defaultdict
+from datetime import timedelta
 from uuid import uuid4
 
 from odoo import api, fields, models, _
@@ -14,7 +15,8 @@ TYPES = [('summary', 'Site Material Summary'), ('comparison', 'Approved vs Actua
          ('snapshot', 'Stock Reconciliation Statement'), ('finance', 'Material Usage Cost Variance'),
          ('stock', 'Unused Material'), ('issue', 'Material Issues'), ('return', 'Material Returns'),
          ('excess', 'Excess Consumption'), ('history', 'Consumption History'),
-         ('desk', 'Approval Desk'), ('exceptions', 'Stock Exceptions')]
+         ('desk', 'Approval Desk'), ('exceptions', 'Stock Exceptions'),
+         ('closure', 'Site Closure and Review')]
 STAGES = {
     'plan': ('submitted',), 'issue': ('submitted', 'approved', 'in_progress', 'partially_issued'),
     'consumption': ('submitted', 'pending_manager', 'approved'),
@@ -303,6 +305,9 @@ class Wizard(models.TransientModel):
             domain.append(('product_id', '=', self.product_id.id))
         if self.task_id:
             domain.append(('task_id', '=', self.task_id.id))
+        if self.mode == 'period' and self.observation_dates:
+            domain += [('consumption_id.consumption_date', '>=', self.date_from),
+                       ('consumption_id.consumption_date', '<=', self.date_to)]
         lines = self.env['gt.smc.consumption.line'].search(domain).filtered(
             lambda line: self._match(line.product_id, line.task_id))
         if current:
@@ -317,6 +322,11 @@ class Wizard(models.TransientModel):
         filters = [('state', '=', 'done'), ('company_id', '=', self.company_id.id), '|',
                    ('gt_smc_consumption_line_id', 'in', posted.ids),
                    ('gt_smc_adjustment_line_id', 'in', adjustments.ids)]
+        if self.mode == 'period' and not self.observation_dates:
+            # Prune in SQL, then apply the exact local calendar day including
+            # DST transitions with context_timestamp.
+            filters += [('date', '>=', self.date_from - timedelta(days=1)),
+                        ('date', '<', self.date_to + timedelta(days=2))]
         by_id = {line.id: line for line in posted}
         by_adj = {line.id: line for line in adjustments}
         for move in self.env['stock.move'].sudo().search(filters, order='date,id'):
@@ -456,12 +466,14 @@ class Wizard(models.TransientModel):
                 if self.task_id and name not in ('issue', 'plan', 'consumption'):
                     continue
                 prefix = '' if name == 'movement.review' else 'line_ids.'
+                criteria = []
                 if self.product_id:
-                    domain.append((prefix + 'product_id', '=', self.product_id.id))
+                    criteria.append(('product_id', '=', self.product_id.id))
                 if self.category_id:
-                    domain.append((prefix + 'product_id.categ_id', '=', self.category_id.id))
+                    criteria.append(('product_id.categ_id', '=', self.category_id.id))
                 if self.task_id:
-                    domain.append(('line_ids.task_id', '=', self.task_id.id))
+                    criteria.append(('task_id', '=', self.task_id.id))
+                domain.extend([('line_ids', 'any', criteria)] if prefix else criteria)
             for doc in self.env['gt.smc.' + name].search(domain):
                 row = self._row(doc.site_id, doc=doc)
                 stamp = doc.prepared_at if name == 'reconciliation' else doc.submitted_at
@@ -474,6 +486,17 @@ class Wizard(models.TransientModel):
                 result.append(row)
         return result
 
+    def _reviews(self, sites):
+        result = []
+        for site in sites.filtered(lambda s: s.state == 'active'):
+            latest = site.last_review_id
+            row = self._row(site, doc=site)
+            row.update(stage=latest.state or _('Not reviewed'), event_at=latest.reconciliation_datetime,
+                       reviewer=latest.reviewed_by.name, status=site.closure_status,
+                       responsible_id=site.manager_id.id, reason=latest.name)
+            result.append(row)
+        return result
+
     def _rows(self, kind):
         sites = self._sites()
         if kind not in dict(TYPES):
@@ -482,6 +505,8 @@ class Wizard(models.TransientModel):
             raise AccessError(_('Financial access required.'))
         if kind == 'desk':
             return self._desk(sites)
+        if kind == 'closure':
+            return self._reviews(sites)
         if self.mode == 'period':
             if not self.date_from or not self.date_to or self.date_from > self.date_to:
                 raise UserError(_('Set an inclusive start and end date.'))
@@ -503,6 +528,8 @@ class Wizard(models.TransientModel):
             for key, (model, stage) in CARDS.items():
                 w[key] = sum(1 for row in desk if row['status'] == model and row['stage'] == stage)
             w.backlog = len(desk)
+            w.pending_approvals = sum(r['stage'] in ('submitted', 'pending_manager') for r in desk)
+            w.ready_returns = sum(r['status'] == 'return' and r['stage'] in ('approved', 'partial', 'in_progress') for r in desk)
             stock = w._stock(sites, 'stock') if w.mode == 'current' and not w.task_id else []
             w.exceptions = sum(1 for r in stock if r['unresolved'] or r['residual'] or
                                r['status'] in ('missing', 'investigate'))
@@ -515,6 +542,8 @@ class Wizard(models.TransientModel):
                 w.ambiguous = sum(r.get('basis') == 'ambiguous' for r in stock)
                 w.uncosted = sum(r.get('basis') == 'missing' for r in rows)
                 w.costed = sum(r.get('basis') == 'available' for r in rows)
+                w.cost_variance_percent = percent(sum(r.get('variance_value', 0) for r in rows),
+                                                  sum(r.get('budget', 0) for r in rows)) if not w.uncosted else 'N/A'
                 for key in ('unused_value', 'residual_value'):
                     w[key] = w.currency_id.round(sum(r.get(key, 0) for r in stock))
                 for key in TOTALS:
@@ -526,6 +555,9 @@ class Wizard(models.TransientModel):
                  n=len(missing), all=len(rows)) if missing else False
 
     active_sites = fields.Integer(compute='_dashboard')
+    pending_approvals = fields.Integer(compute='_dashboard')
+    ready_returns = fields.Integer(compute='_dashboard')
+    cost_variance_percent = fields.Char(compute='_dashboard', groups=FINANCE)
     exceptions = fields.Integer(compute='_dashboard')
     backlog = fields.Integer(compute='_dashboard')
     material_rows = fields.Integer(compute='_dashboard')
@@ -545,22 +577,33 @@ class Wizard(models.TransientModel):
     def action_view(self):
         self.ensure_one()
         card = self.env.context.get('smc_card')
-        kind = 'desk' if card in CARDS else card or self.report_type
+        if card and not isinstance(card, str):
+            raise UserError(_('Invalid dashboard selection.'))
+        kind = 'desk' if card in CARDS or card in ('ready_returns', 'pending_approvals') else card or self.report_type
         rows = self._rows(kind)
         if card in CARDS:
             rows = [r for r in rows if (r['status'], r['stage']) == CARDS[card]]
+        elif card == 'pending_approvals':
+            rows = [r for r in rows if r['stage'] in ('submitted', 'pending_manager')]
+        elif card == 'ready_returns':
+            rows = [r for r in rows if r['status'] == 'return' and r['stage'] in ('approved', 'partial', 'in_progress')]
         batch = uuid4().hex
         if rows:
             super(Report, clean_defaults(self.env['gt.smc.report'])).create([dict(row, batch=batch) for row in rows])
-        layout = ('comparison' if kind in ('summary', 'finance', 'excess') else
+        layout = ('desk' if kind == 'closure' else 'comparison' if kind in ('summary', 'finance', 'excess') else
                   'stock' if kind == 'exceptions' else 'history' if kind == 'waste' else
                   'transfers' if kind in ('issue', 'return') else kind)
         view = self.env.ref(PREFIX + 'analysis_' + layout)
         title = dict(self._fields['report_type']._description_selection(self.env))[kind]
         if financial(self.env) and self._coverage(rows):
             title += _(' · Partial cost coverage')
+        views = [(view.id, 'list'), (False, 'graph'), (False, 'pivot')]
+        if self.env.context.get('smc_chart'):
+            chart = {'desk': 'stage', 'history': 'period', 'transfers': 'period',
+                     'comparison': 'project' if financial(self.env) else 'site'}.get(layout, 'site')
+            views = [(self.env.ref(PREFIX + 'chart_' + chart).id, 'graph'), views[0], views[2]]
         return dict(type='ir.actions.act_window', name=title, res_model='gt.smc.report',
-                    views=[(view.id, 'list'), (False, 'graph'), (False, 'pivot')],
+                    views=views,
                     domain=[('batch', '=', batch)], context={'create': False, 'edit': False, 'delete': False},
                     help=_('No authorized rows match the selected scope.'))
 

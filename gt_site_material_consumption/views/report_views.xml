@@ -13,7 +13,9 @@
           <field name="currency_id" invisible="1"/>
           <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
             <h1>Material dashboard</h1>
-            <span class="badge text-bg-primary p-2"><field name="active_sites"/> active sites</span>
+            <button class="btn btn-primary" type="object" name="action_view" context="{'smc_card':'closure'}">
+              <field name="active_sites"/> active sites · Review and closure
+            </button>
           </div>
           <group>
             <group>
@@ -39,6 +41,12 @@
           <field name="material_rows" invisible="1"/>
           <h3>Current workload</h3>
           <div class="d-flex flex-wrap gap-2 mb-4">
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'pending_approvals'}">
+                <span class="d-block text-muted">All pending approvals</span><field name="pending_approvals" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'ready_returns'}">
+                <span class="d-block text-muted">Outstanding return transfers</span><field name="ready_returns" class="fs-4 fw-bold"/>
+              </button>
               <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'desk'}" >
                 <span class="d-block text-muted">Open workflow</span><field name="backlog" class="fs-4 fw-bold"/>
               </button>
@@ -90,7 +98,7 @@
                 <span class="d-block text-muted">Historical waste</span><field name="historical_waste" class="fs-4 fw-bold"/>
               </button>
             </div>
-            <div class="mb-3">Costed rows <field name="costed"/> · Missing rates <field name="uncosted"/></div>
+            <div class="mb-3">Costed rows <field name="costed"/> · Missing rates <field name="uncosted"/> · Budget variance <field name="cost_variance_percent"/></div>
             <div invisible="task_id">
               <h4>Shared inventory estimates</h4>
               <div class="alert alert-warning" role="status" invisible="not stock_coverage"><field name="stock_coverage"/></div>
@@ -100,7 +108,15 @@
             </div>
             <p class="text-muted">Operational budget-rate usage analysis. These amounts are not actual accounting expenses or inventory valuation.</p>
           </div>
-          <p>Shared inventory is available without a task filter. Open a report to chart or pivot results. Filter to one product before aggregating quantities.</p>
+          <h3 class="mt-4">Explore trends</h3>
+          <div class="d-flex gap-2 flex-wrap mb-3">
+            <button type="object" name="action_view" string="Workload by stage" icon="fa-bar-chart" context="{'smc_card':'desk','smc_chart':True}"/>
+            <button type="object" name="action_view" string="Usage events by month" icon="fa-line-chart" context="{'smc_card':'history','smc_chart':True}"/>
+            <button type="object" name="action_view" string="Returns by month" icon="fa-exchange" invisible="mode != 'period' or task_id" context="{'smc_card':'return','smc_chart':True}"/>
+            <button type="object" name="action_view" string="Exceptions by site" icon="fa-bar-chart" invisible="mode != 'current' or task_id" context="{'smc_card':'exceptions','smc_chart':True}"/>
+            <button type="object" name="action_view" string="Variance by project" icon="fa-bar-chart" invisible="mode != 'current'" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller,gt_site_material_consumption.group_admin" context="{'smc_card':'finance','smc_chart':True}"/>
+          </div>
+          <p>Shared inventory is available without a task filter. Filter to one product before aggregating quantities.</p>
         </sheet>
       </form>
     </field>
@@ -427,4 +443,32 @@
     <field name="view_mode">list,form</field><field name="domain">[('state','=','pending_manager')]</field>
   </record>
   <menuitem id="menu_pending_excess" name="Pending Excess Consumption" parent="menu_approvals" action="pending_excess" sequence="10"/>
+  <record id="chart_stage" model="ir.ui.view">
+    <field name="name">gt.smc.report.chart.stage</field>
+    <field name="model">gt.smc.report</field><field name="priority">25</field>
+    <field name="arch" type="xml">
+      <graph string="Open documents by stage"><field name="stage"/></graph>
+    </field>
+  </record>
+  <record id="chart_period" model="ir.ui.view">
+    <field name="name">gt.smc.report.chart.period</field>
+    <field name="model">gt.smc.report</field><field name="priority">25</field>
+    <field name="arch" type="xml">
+      <graph string="Activity rows by completion month"><field name="event_at" interval="month"/></graph>
+    </field>
+  </record>
+  <record id="chart_project" model="ir.ui.view">
+    <field name="name">gt.smc.report.chart.project</field>
+    <field name="model">gt.smc.report</field><field name="priority">25</field>
+    <field name="arch" type="xml">
+      <graph string="Usage variance by project in company currency"><field name="project_id"/><field name="variance_value" type="measure" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller,gt_site_material_consumption.group_admin"/></graph>
+    </field>
+  </record>
+  <record id="chart_site" model="ir.ui.view">
+    <field name="name">gt.smc.report.chart.site</field>
+    <field name="model">gt.smc.report</field><field name="priority">25</field>
+    <field name="arch" type="xml">
+      <graph string="Report rows by site"><field name="site_id"/></graph>
+    </field>
+  </record>
 </odoo>
