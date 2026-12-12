@@ -94,7 +94,7 @@
 <field name="lot_name"/>
 <field name="quantity"/>
 <field name="normalized_qty"/></list></field>
-<group><group string="Site history by material and task"><field name="gross_issued"/><field name="gross_installed"/><field name="gross_wasted"/><field name="pending_qty"/></group>
+<group><group string="Site history by material and task"><field name="gross_issued"/><field name="gross_installed"/><field name="gross_wasted"/><field name="net_installed"/><field name="net_wastage"/><field name="net_consumption"/><field name="pending_qty"/></group>
 <group string="Live comparison"><field name="normalized_uom_id"/>
 <field name="live_planned"/>
 <field name="live_posted"/>

@@ -384,7 +384,8 @@ class TestPhase4(test_consumption.ConsumptionCase):
             ('res_field', '=', 'file'), ('res_id', '=', doc.evidence_ids.id)])
         self.assertTrue(attachment)
         for fn in (lambda: attachment.write(dict(public=True)), attachment.unlink, attachment.generate_access_token,
-                   lambda: attachment.with_user(stranger).read(['datas']), lambda: doc.evidence_ids.write(dict(file='YWJj')),
+                   lambda: self.env['ir.binary'].with_user(stranger)._find_record(res_id=attachment.id, field='raw'),
+                   lambda: doc.evidence_ids.write(dict(file='YWJj')),
                    lambda: doc.with_user(stranger).read(['site_id']), lambda: doc.with_user(stranger).export_data(['name'])):
             with self.assertRaises(AccessError):
                 fn()

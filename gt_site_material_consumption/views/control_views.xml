@@ -1,0 +1,833 @@
+<odoo>
+  <menuitem id="menu_reconcile" name="Reconciliation" parent="menu_root" sequence="18"/>
+  <record id="view_control_site" model="ir.ui.view">
+    <field name="name">gt.smc.site.controls</field>
+    <field name="model">gt.smc.site</field>
+    <field name="inherit_id" ref="view_site_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//header" position="inside">
+        <button name="action_reopen" type="object" string="Reopen Site" groups="gt_site_material_consumption.group_manager" invisible="state != 'closed'"/>
+      </xpath>
+      <xpath expr="//sheet/notebook" position="inside">
+        <page string="Returns and Reconciliation">
+          <group>
+            <group>
+              <field name="return_picking_type_id" readonly="state == 'closed'"/>
+              <field name="return_location_id" readonly="state == 'closed'"/>
+              <field name="allow_partial_returns" readonly="state == 'closed'"/>
+              <field name="require_return_evidence" readonly="state == 'closed'"/>
+              <field name="require_reversal_evidence" readonly="state == 'closed'"/>
+            </group>
+            <group>
+              <field name="reconciliation_manager_id" readonly="state == 'closed'"/>
+              <field name="reconciliation_notes" readonly="state == 'closed'"/>
+              <field name="closed_stock_exception" invisible="not closed_stock_exception"/>
+            </group>
+          </group>
+        </page>
+      </xpath>
+      <xpath expr="//sheet" position="before">
+        <div role="alert" class="alert alert-warning" invisible="not closed_stock_exception">Inventory changed after closure. A manager must review and reopen the site before further operations.</div>
+      </xpath>
+    </field>
+  </record>
+  <record id="view_control_audit" model="ir.ui.view">
+    <field name="name">gt.smc.audit.controls</field>
+    <field name="model">gt.smc.audit</field>
+    <field name="inherit_id" ref="view_audit_form"/>
+    <field name="arch" type="xml">
+      <field name="consumption_id" position="after">
+        <field name="return_id"/>
+        <field name="opening_id"/>
+        <field name="adjustment_id"/>
+        <field name="reconciliation_id"/>
+        <field name="review_id"/>
+      </field>
+    </field>
+  </record>
+  <record id="view_control_decision" model="ir.ui.view">
+    <field name="name">gt.smc.control.decision.form</field>
+    <field name="model">gt.smc.control.decision</field>
+    <field name="arch" type="xml">
+      <form>
+        <group>
+          <field name="mode" readonly="1" force_save="1"/>
+          <field name="reason"/>
+        </group>
+        <footer>
+          <button type="object" name="action_confirm" string="Confirm" class="oe_highlight"/>
+          <button special="cancel" string="Cancel"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+  <record id="action_return_transfers" model="ir.actions.act_window">
+    <field name="name">Return Transfers</field>
+    <field name="res_model">stock.picking</field>
+    <field name="domain">[('gt_smc_return_id','!=',False)]</field>
+    <field name="view_mode">list,form</field>
+    <field name="context">{'create':False}</field>
+  </record>
+  <menuitem id="menu_return_transfers" name="Return Transfers" parent="menu_inventory" action="action_return_transfers" groups="stock.group_stock_user"/>
+  <record id="view_return_list" model="ir.ui.view">
+    <field name="name">gt.smc.return.list</field>
+    <field name="model">gt.smc.return</field>
+    <field name="arch" type="xml">
+      <list>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="return_date"/>
+        <field name="requested_by"/>
+        <field name="approved_by"/>
+        <field name="state" widget="badge"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_return_search" model="ir.ui.view">
+    <field name="name">gt.smc.return.search</field>
+    <field name="model">gt.smc.return</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="company_id"/>
+        <field name="state"/>
+        <filter name="open" string="Awaiting Review" domain="[('state','=','submitted')]"/>
+        <separator/>
+        <filter name="date" date="return_date" string="Date"/>
+        <filter name="by_site_id" string="Site" context="{'group_by':'site_id'}"/>
+        <filter name="by_company_id" string="Company" context="{'group_by':'company_id'}"/>
+        <filter name="by_state" string="Status" context="{'group_by':'state'}"/>
+        <filter name="by_return_date" string="Date" context="{'group_by':'return_date'}"/>
+      </search>
+    </field>
+  </record>
+  <record id="view_return_form" model="ir.ui.view">
+    <field name="name">gt.smc.return.form</field>
+    <field name="model">gt.smc.return</field>
+    <field name="arch" type="xml">
+      <form duplicate="0" delete="0">
+        <header>
+          <button type="object" name="action_submit" string="Submit" invisible="state not in ['draft']" groups="gt_site_material_consumption.group_engineer,gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <button type="object" name="action_approve" string="Approve" invisible="state not in ['submitted']" groups="gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <button type="object" name="action_reject" string="Reject" invisible="state not in ['submitted']" groups="gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_manager"/>
+          <button type="object" name="action_cancel" string="Cancel" invisible="state not in ['draft','submitted','approved','in_progress','rejected']" groups="gt_site_material_consumption.group_manager"/>
+          <button type="object" name="action_reset_draft" string="Return to Draft" invisible="state not in ['rejected']" groups="gt_site_material_consumption.group_engineer,gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_manager"/>
+          <button type="object" name="action_create_transfer" string="Create Return Transfer" invisible="state not in ['approved']" groups="gt_site_material_consumption.group_storekeeper,gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <button type="object" name="action_close_partial" string="Close Partial" invisible="state not in ['partial']" groups="gt_site_material_consumption.group_manager"/>
+          <field name="state" widget="statusbar" statusbar_visible="draft,submitted,approved,in_progress,partial,returned"/>
+        </header>
+        <sheet>
+          <div class="oe_button_box" name="button_box">
+            <button name="action_issues" class="oe_stat_button" type="object" icon="fa-truck" string="Original Issues"/>
+            <button name="action_transfers" class="oe_stat_button" type="object" icon="fa-exchange" groups="stock.group_stock_user">
+              <field name="picking_count" widget="statinfo" string="Return Transfers"/>
+            </button>
+            <button name="action_site_stock" class="oe_stat_button" type="object" string="Site Stock" icon="fa-cubes"/>
+            <button type="object" name="action_history" class="oe_stat_button" icon="fa-history" string="Audit History" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller"/>
+          </div>
+          <div class="oe_title">
+            <h1>
+              <field name="name"/>
+            </h1>
+          </div>
+          <group>
+            <group>
+              <field name="company_id" readonly="id"/>
+              <field name="site_id" readonly="id"/>
+              <field name="project_id"/>
+            </group>
+            <group>
+              <field name="requested_by"/>
+              <field name="submitted_by"/>
+              <field name="submitted_at"/>
+              <field name="approved_by"/>
+              <field name="approved_at"/>
+            </group>
+          </group>
+          <group>
+            <group>
+              <field name="return_date" readonly="state != 'draft'"/>
+              <field name="return_reason" readonly="state != 'draft'"/>
+              <field name="warehouse_id"/>
+              <field name="picking_type_id"/>
+            </group>
+            <group>
+              <field name="source_location_id"/>
+              <field name="destination_location_id"/>
+              <field name="first_return_date"/>
+              <field name="last_return_date"/>
+            </group>
+          </group>
+          <notebook>
+            <page string="Materials">
+              <field name="line_ids" readonly="state not in ['draft','submitted']">
+                <list>
+                  <field name="product_id"/>
+                  <field name="product_uom_id"/>
+                  <field name="requested_qty"/>
+                  <field name="approved_qty"/>
+                  <field name="reserved_qty"/>
+                  <field name="returned_qty"/>
+                  <field name="remaining_qty"/>
+                  <field name="cancelled_qty"/>
+                  <field name="return_reason"/>
+                </list>
+                <form>
+                  <group>
+                    <group>
+                      <field name="site_id" invisible="1"/>
+                      <field name="company_id" invisible="1"/>
+                      <field name="product_id" readonly="parent.state != 'draft'"/>
+                      <field name="product_uom_id" readonly="parent.state != 'draft'"/>
+                      <field name="requested_qty" readonly="parent.state != 'draft'"/>
+                      <field name="return_reason" readonly="parent.state != 'draft'"/>
+                      <field name="original_issue_line_id" readonly="parent.state != 'draft'"/>
+                      <field name="original_stock_move_id" groups="stock.group_stock_user" invisible="not original_issue_line_id" readonly="parent.state != 'draft'"/>
+                    </group>
+                    <group>
+                      <field name="approved_qty" readonly="parent.state != 'submitted'"/>
+                      <field name="reserved_qty"/>
+                      <field name="returned_qty"/>
+                      <field name="remaining_qty"/>
+                      <field name="cancelled_qty"/>
+                      <field name="normalized_uom_id"/>
+                      <field name="normalized_requested_qty"/>
+                    </group>
+                  </group>
+                  <field name="allocation_ids" readonly="parent.state != 'draft'">
+                    <list editable="bottom">
+                      <field name="site_id" column_invisible="True"/>
+                      <field name="product_id" column_invisible="True"/>
+                      <field name="site_stock_id" options="{'no_create':True}"/>
+                      <field name="lot_name"/>
+                      <field name="quantity"/>
+                    </list>
+                  </field>
+                  <field name="notes" readonly="parent.state != 'draft'"/>
+                </form>
+              </field>
+            </page>
+            <page string="Evidence">
+              <field name="evidence_ids" readonly="state not in ['draft']">
+                <list editable="bottom" delete="0">
+                  <field name="filename" column_invisible="True"/>
+                  <field name="file" filename="filename" widget="binary"/>
+                  <field name="description"/>
+                  <field name="create_uid" readonly="1"/>
+                  <field name="create_date" readonly="1"/>
+                </list>
+              </field>
+            </page>
+            <page string="Notes and Decisions">
+              <group>
+                <field name="notes" readonly="state != 'draft'"/>
+                <field name="rejection_reason" invisible="not rejection_reason"/>
+                <field name="cancellation_reason" invisible="not cancellation_reason"/>
+                <field name="partial_closure_reason"/>
+              </group>
+            </page>
+          </notebook>
+        </sheet>
+        <chatter/>
+      </form>
+    </field>
+  </record>
+  <record id="action_return" model="ir.actions.act_window">
+    <field name="name">Material Returns</field>
+    <field name="res_model">gt.smc.return</field>
+    <field name="view_mode">list,form</field>
+  </record>
+  <menuitem id="menu_return" name="Material Returns" action="action_return" parent="menu_operations"/>
+  <record id="view_adjustment_list" model="ir.ui.view">
+    <field name="name">gt.smc.adjustment.list</field>
+    <field name="model">gt.smc.adjustment</field>
+    <field name="arch" type="xml">
+      <list>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="adjustment_date"/>
+        <field name="adjustment_type"/>
+        <field name="approved_by"/>
+        <field name="state" widget="badge"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_adjustment_search" model="ir.ui.view">
+    <field name="name">gt.smc.adjustment.search</field>
+    <field name="model">gt.smc.adjustment</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="company_id"/>
+        <field name="state"/>
+        <filter name="open" string="Awaiting Review" domain="[('state','=','submitted')]"/>
+        <separator/>
+        <filter name="date" date="adjustment_date" string="Date"/>
+        <filter name="by_site_id" string="Site" context="{'group_by':'site_id'}"/>
+        <filter name="by_company_id" string="Company" context="{'group_by':'company_id'}"/>
+        <filter name="by_state" string="Status" context="{'group_by':'state'}"/>
+        <filter name="by_adjustment_date" string="Date" context="{'group_by':'adjustment_date'}"/>
+      </search>
+    </field>
+  </record>
+  <record id="view_adjustment_form" model="ir.ui.view">
+    <field name="name">gt.smc.adjustment.form</field>
+    <field name="model">gt.smc.adjustment</field>
+    <field name="arch" type="xml">
+      <form duplicate="0" delete="0">
+        <header>
+          <button type="object" name="action_submit" string="Submit" invisible="state not in ['draft']" groups="gt_site_material_consumption.group_engineer,gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_controller" class="oe_highlight"/>
+          <button type="object" name="action_approve" string="Approve" invisible="state not in ['submitted']" groups="gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <button type="object" name="action_reject" string="Reject" invisible="state not in ['submitted']" groups="gt_site_material_consumption.group_manager"/>
+          <button type="object" name="action_cancel" string="Cancel" invisible="state not in ['draft','submitted','approved','rejected']" groups="gt_site_material_consumption.group_manager"/>
+          <button type="object" name="action_post" string="Post Correction" invisible="state not in ['approved']" groups="gt_site_material_consumption.group_storekeeper,gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <field name="state" widget="statusbar" statusbar_visible="draft,submitted,approved,posted"/>
+        </header>
+        <sheet>
+          <div class="oe_button_box" name="button_box">
+            <button type="object" name="action_history" class="oe_stat_button" icon="fa-history" string="Audit History" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller"/>
+          </div>
+          <div class="oe_title">
+            <h1>
+              <field name="name"/>
+            </h1>
+          </div>
+          <group>
+            <group>
+              <field name="company_id" readonly="id"/>
+              <field name="site_id" readonly="id"/>
+              <field name="project_id"/>
+            </group>
+            <group>
+              <field name="requested_by"/>
+              <field name="submitted_by"/>
+              <field name="submitted_at"/>
+              <field name="approved_by"/>
+              <field name="approved_at"/>
+            </group>
+          </group>
+          <group>
+            <group>
+              <field name="adjustment_type" readonly="state != 'draft'"/>
+              <field name="adjustment_date" readonly="state != 'draft'"/>
+              <field name="reason" readonly="state != 'draft'"/>
+              <field name="original_consumption_id" readonly="state != 'draft'" invisible="not adjustment_type in ['installed','wastage']"/>
+              <field name="original_issue_id" readonly="state != 'draft'" invisible="adjustment_type != 'issue'"/>
+              <field name="original_return_id" readonly="state != 'draft'" invisible="adjustment_type != 'return'"/>
+              <field name="corrected_reference" readonly="state != 'draft'" invisible="adjustment_type not in ['issue','return']"/>
+              <field name="review_id" readonly="state != 'draft'" invisible="adjustment_type != 'classification'"/>
+              <field name="classification" readonly="state != 'draft'" invisible="adjustment_type != 'classification'"/>
+            </group>
+            <group>
+              <field name="recoverable" readonly="state != 'draft'" invisible="not adjustment_type in ['installed','wastage']"/>
+              <field name="quality_verified" readonly="state != 'draft'" invisible="not adjustment_type in ['installed','wastage']"/>
+              <field name="posted_by"/>
+              <field name="posting_datetime"/>
+            </group>
+          </group>
+          <notebook>
+            <page string="Reversals" invisible="not adjustment_type in ['installed','wastage']">
+              <field name="line_ids" readonly="state != 'draft'">
+                <list editable="bottom">
+                  <field name="source_id" domain="[('consumption_id','=',parent.original_consumption_id),('kind','=',parent.adjustment_type)]" options="{'no_create':True,'no_open':True}"/>
+                  <field name="product_id"/>
+                  <field name="product_uom_id"/>
+                  <field name="lot_name"/>
+                  <field name="original_qty"/>
+                  <field name="previously_reversed_qty"/>
+                  <field name="available_reversal_qty"/>
+                  <field name="requested_reversal_qty"/>
+                  <field name="approved_reversal_qty"/>
+                  <field name="actual_reversed_qty"/>
+                  <field name="notes"/>
+                </list>
+              </field>
+              <field name="picking_ids" groups="stock.group_stock_user"/>
+            </page>
+            <page string="Evidence">
+              <field name="evidence_ids" readonly="state not in ['draft']">
+                <list editable="bottom" delete="0">
+                  <field name="filename" column_invisible="True"/>
+                  <field name="file" filename="filename" widget="binary"/>
+                  <field name="description"/>
+                  <field name="create_uid" readonly="1"/>
+                  <field name="create_date" readonly="1"/>
+                </list>
+              </field>
+            </page>
+            <page string="Notes and Decisions">
+              <group>
+                <field name="notes" readonly="state != 'draft'"/>
+                <field name="rejection_reason" invisible="not rejection_reason"/>
+                <field name="cancellation_reason" invisible="not cancellation_reason"/>
+              </group>
+            </page>
+          </notebook>
+        </sheet>
+        <chatter/>
+      </form>
+    </field>
+  </record>
+  <record id="action_adjustment" model="ir.actions.act_window">
+    <field name="name">Corrections and Reversals</field>
+    <field name="res_model">gt.smc.adjustment</field>
+    <field name="view_mode">list,form</field>
+  </record>
+  <menuitem id="menu_adjustment" name="Corrections and Reversals" action="action_adjustment" parent="menu_operations"/>
+  <record id="view_opening_list" model="ir.ui.view">
+    <field name="name">gt.smc.opening.list</field>
+    <field name="model">gt.smc.opening</field>
+    <field name="arch" type="xml">
+      <list>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="effective_datetime"/>
+        <field name="approved_by"/>
+        <field name="state" widget="badge"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_opening_search" model="ir.ui.view">
+    <field name="name">gt.smc.opening.search</field>
+    <field name="model">gt.smc.opening</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="company_id"/>
+        <field name="state"/>
+        <filter name="open" string="Awaiting Review" domain="[('state','=','submitted')]"/>
+        <separator/>
+        <filter name="date" date="effective_datetime" string="Date"/>
+        <filter name="by_site_id" string="Site" context="{'group_by':'site_id'}"/>
+        <filter name="by_company_id" string="Company" context="{'group_by':'company_id'}"/>
+        <filter name="by_state" string="Status" context="{'group_by':'state'}"/>
+        <filter name="by_effective_datetime" string="Date" context="{'group_by':'effective_datetime'}"/>
+      </search>
+    </field>
+  </record>
+  <record id="view_opening_form" model="ir.ui.view">
+    <field name="name">gt.smc.opening.form</field>
+    <field name="model">gt.smc.opening</field>
+    <field name="arch" type="xml">
+      <form duplicate="0" delete="0">
+        <header>
+          <button type="object" name="action_submit" string="Submit" invisible="state not in ['draft']" groups="gt_site_material_consumption.group_controller,gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_engineer" class="oe_highlight"/>
+          <button type="object" name="action_approve" string="Approve" invisible="state not in ['submitted']" groups="gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <button type="object" name="action_reject" string="Reject" invisible="state not in ['submitted']" groups="gt_site_material_consumption.group_manager"/>
+          <button type="object" name="action_cancel" string="Cancel" invisible="state not in ['draft','submitted','rejected']" groups="gt_site_material_consumption.group_manager"/>
+          <field name="state" widget="statusbar" statusbar_visible="draft,submitted,approved"/>
+        </header>
+        <sheet>
+          <div class="oe_button_box" name="button_box">
+            <button type="object" name="action_history" class="oe_stat_button" icon="fa-history" string="Audit History" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller"/>
+          </div>
+          <div class="oe_title">
+            <h1>
+              <field name="name"/>
+            </h1>
+          </div>
+          <group>
+            <group>
+              <field name="company_id" readonly="id"/>
+              <field name="site_id" readonly="id"/>
+              <field name="project_id"/>
+            </group>
+            <group>
+              <field name="requested_by"/>
+              <field name="submitted_by"/>
+              <field name="submitted_at"/>
+              <field name="approved_by"/>
+              <field name="approved_at"/>
+            </group>
+          </group>
+          <group>
+            <field name="effective_datetime"/>
+          </group>
+          <notebook>
+            <page string="Verified Inventory">
+              <field name="line_ids">
+                <list>
+                  <field name="product_id"/>
+                  <field name="lot_name"/>
+                  <field name="normalized_uom_id"/>
+                  <field name="opening_qty"/>
+                  <field name="package_id" groups="stock.group_stock_user"/>
+                </list>
+              </field>
+            </page>
+            <page string="Evidence">
+              <field name="evidence_ids" readonly="state not in ['draft']">
+                <list editable="bottom" delete="0">
+                  <field name="filename" column_invisible="True"/>
+                  <field name="file" filename="filename" widget="binary"/>
+                  <field name="description"/>
+                  <field name="create_uid" readonly="1"/>
+                  <field name="create_date" readonly="1"/>
+                </list>
+              </field>
+            </page>
+            <page string="Notes and Decisions">
+              <group>
+                <field name="notes" readonly="state != 'draft'"/>
+                <field name="rejection_reason" invisible="not rejection_reason"/>
+                <field name="cancellation_reason" invisible="not cancellation_reason"/>
+              </group>
+            </page>
+          </notebook>
+        </sheet>
+        <chatter/>
+      </form>
+    </field>
+  </record>
+  <record id="action_opening" model="ir.actions.act_window">
+    <field name="name">Opening Stock</field>
+    <field name="res_model">gt.smc.opening</field>
+    <field name="view_mode">list,form</field>
+  </record>
+  <menuitem id="menu_opening" name="Opening Stock" action="action_opening" parent="menu_inventory"/>
+  <record id="view_movement_review_list" model="ir.ui.view">
+    <field name="name">gt.smc.movement.review.list</field>
+    <field name="model">gt.smc.movement.review</field>
+    <field name="arch" type="xml">
+      <list>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="movement_date"/>
+        <field name="product_id"/>
+        <field name="movement_type"/>
+        <field name="movement_direction"/>
+        <field name="normalized_qty"/>
+        <field name="classification"/>
+        <field name="state" widget="badge"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_movement_review_search" model="ir.ui.view">
+    <field name="name">gt.smc.movement.review.search</field>
+    <field name="model">gt.smc.movement.review</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="company_id"/>
+        <field name="state"/>
+        <field name="product_id"/>
+        <filter name="open" string="Awaiting Review" domain="[('state','=','submitted')]"/>
+        <separator/>
+        <filter name="date" date="movement_date" string="Date"/>
+        <filter name="by_site_id" string="Site" context="{'group_by':'site_id'}"/>
+        <filter name="by_company_id" string="Company" context="{'group_by':'company_id'}"/>
+        <filter name="by_state" string="Status" context="{'group_by':'state'}"/>
+        <filter name="by_movement_date" string="Date" context="{'group_by':'movement_date'}"/>
+      </search>
+    </field>
+  </record>
+  <record id="view_movement_review_form" model="ir.ui.view">
+    <field name="name">gt.smc.movement.review.form</field>
+    <field name="model">gt.smc.movement.review</field>
+    <field name="arch" type="xml">
+      <form duplicate="0" delete="0">
+        <header>
+          <button type="object" name="action_submit" string="Submit" invisible="state not in ['draft']" groups="gt_site_material_consumption.group_controller,gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <button type="object" name="action_approve" string="Approve" invisible="state not in ['submitted']" groups="gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <button type="object" name="action_reject" string="Reject" invisible="state not in ['submitted']" groups="gt_site_material_consumption.group_manager"/>
+          <field name="state" widget="statusbar" statusbar_visible="draft,submitted,approved"/>
+        </header>
+        <sheet>
+          <div class="oe_button_box" name="button_box">
+            <button type="object" name="action_history" class="oe_stat_button" icon="fa-history" string="Audit History" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller"/>
+          </div>
+          <div class="oe_title">
+            <h1>
+              <field name="name"/>
+            </h1>
+          </div>
+          <group>
+            <group>
+              <field name="company_id" readonly="id"/>
+              <field name="site_id" readonly="id"/>
+              <field name="project_id"/>
+            </group>
+            <group>
+              <field name="requested_by"/>
+              <field name="submitted_by"/>
+              <field name="submitted_at"/>
+              <field name="approved_by"/>
+              <field name="approved_at"/>
+            </group>
+          </group>
+          <group>
+            <group>
+              <field name="movement_type"/>
+              <field name="movement_direction"/>
+              <field name="movement_date"/>
+              <field name="product_id"/>
+              <field name="normalized_qty"/>
+              <field name="stock_move_id" groups="stock.group_stock_user"/>
+              <field name="stock_move_line_id" groups="stock.group_stock_user"/>
+            </group>
+            <group>
+              <field name="classification" readonly="state != 'draft'"/>
+              <field name="explanation" readonly="state != 'draft'"/>
+            </group>
+          </group>
+          <notebook>
+            <page string="Evidence">
+              <field name="evidence_ids" readonly="state not in ['draft']">
+                <list editable="bottom" delete="0">
+                  <field name="filename" column_invisible="True"/>
+                  <field name="file" filename="filename" widget="binary"/>
+                  <field name="description"/>
+                  <field name="create_uid" readonly="1"/>
+                  <field name="create_date" readonly="1"/>
+                </list>
+              </field>
+            </page>
+            <page string="Notes and Decisions">
+              <group>
+                <field name="notes" readonly="state != 'draft'"/>
+                <field name="rejection_reason" invisible="not rejection_reason"/>
+                <field name="cancellation_reason" invisible="not cancellation_reason"/>
+              </group>
+            </page>
+          </notebook>
+        </sheet>
+        <chatter/>
+      </form>
+    </field>
+  </record>
+  <record id="action_movement_review" model="ir.actions.act_window">
+    <field name="name">Unclassified Movements</field>
+    <field name="res_model">gt.smc.movement.review</field>
+    <field name="view_mode">list,form</field>
+  </record>
+  <menuitem id="menu_movement_review" name="Unclassified Movements" action="action_movement_review" parent="menu_reconcile"/>
+  <record id="view_reconciliation_list" model="ir.ui.view">
+    <field name="name">gt.smc.reconciliation.list</field>
+    <field name="model">gt.smc.reconciliation</field>
+    <field name="arch" type="xml">
+      <list>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="reconciliation_datetime"/>
+        <field name="discrepancy_count"/>
+        <field name="unclassified_movement_count"/>
+        <field name="state" widget="badge"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_reconciliation_search" model="ir.ui.view">
+    <field name="name">gt.smc.reconciliation.search</field>
+    <field name="model">gt.smc.reconciliation</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="name"/>
+        <field name="site_id"/>
+        <field name="company_id"/>
+        <field name="state"/>
+        <filter name="open" string="Awaiting Review" domain="[('state','=','review')]"/>
+        <separator/>
+        <filter name="date" date="reconciliation_datetime" string="Date"/>
+        <filter name="by_site_id" string="Site" context="{'group_by':'site_id'}"/>
+        <filter name="by_company_id" string="Company" context="{'group_by':'company_id'}"/>
+        <filter name="by_state" string="Status" context="{'group_by':'state'}"/>
+        <filter name="by_reconciliation_datetime" string="Date" context="{'group_by':'reconciliation_datetime'}"/>
+      </search>
+    </field>
+  </record>
+  <record id="view_reconciliation_form" model="ir.ui.view">
+    <field name="name">gt.smc.reconciliation.form</field>
+    <field name="model">gt.smc.reconciliation</field>
+    <field name="arch" type="xml">
+      <form duplicate="0" delete="0">
+        <header>
+          <button type="object" name="action_generate" string="Generate / Refresh" invisible="state not in ['draft','review']" groups="gt_site_material_consumption.group_controller,gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <button type="object" name="action_reconcile" string="Reconcile" invisible="state not in ['review']" groups="gt_site_material_consumption.group_manager" class="oe_highlight"/>
+          <button type="object" name="action_close_exceptions" string="Close With Exceptions" invisible="state not in ['review']" groups="gt_site_material_consumption.group_manager"/>
+          <button type="object" name="action_cancel" string="Cancel" invisible="state not in ['review','draft']" groups="gt_site_material_consumption.group_manager"/>
+          <field name="state" widget="statusbar" statusbar_visible="draft,review,reconciled"/>
+        </header>
+        <sheet>
+          <div class="oe_button_box" name="button_box">
+            <button name="action_reviews" type="object" string="External Movements" icon="fa-exchange" class="oe_stat_button"/>
+            <button type="object" name="action_history" class="oe_stat_button" icon="fa-history" string="Audit History" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller"/>
+          </div>
+          <div class="oe_title">
+            <h1>
+              <field name="name"/>
+            </h1>
+          </div>
+          <group>
+            <group>
+              <field name="company_id" readonly="id"/>
+              <field name="site_id" readonly="id"/>
+              <field name="project_id"/>
+            </group>
+            <group>
+              <field name="prepared_by"/>
+              <field name="prepared_at"/>
+              <field name="reviewed_by"/>
+              <field name="reviewed_at"/>
+            </group>
+          </group>
+          <div class="alert alert-warning" role="alert" invisible="not stale">New activity detected. Refresh before completing the review.</div>
+          <group>
+            <group>
+              <field name="opening_id"/>
+              <field name="reconciliation_datetime"/>
+              <field name="missing_baseline"/>
+            </group>
+            <group>
+              <field name="discrepancy_count"/>
+              <field name="unclassified_movement_count"/>
+            </group>
+          </group>
+          <notebook>
+            <page string="Material Balances">
+              <field name="line_ids" readonly="state != 'review'">
+                <list editable="bottom" create="0" delete="0" decoration-success="discrepancy_status == 'matched'" decoration-danger="discrepancy_status in ['missing','shortage']" decoration-warning="discrepancy_status in ['unresolved','investigate','surplus']">
+                  <field name="product_id"/>
+                  <field name="product_uom_id"/>
+                  <field name="discrepancy_status"/>
+                  <field name="expected_balance_qty"/>
+                  <field name="physical_on_hand_qty"/>
+                  <field name="discrepancy_qty"/>
+                  <field name="explained_external_net_qty"/>
+                  <field name="residual_discrepancy_qty"/>
+                  <field name="unresolved_count"/>
+                  <field name="opening_qty" optional="show"/>
+                  <field name="gross_issued_qty" optional="show"/>
+                  <field name="gross_installed_qty" optional="show"/>
+                  <field name="gross_wastage_qty" optional="show"/>
+                  <field name="installed_reversal_qty" optional="show"/>
+                  <field name="wastage_reversal_qty" optional="show"/>
+                  <field name="net_installed_qty" optional="show"/>
+                  <field name="net_wastage_qty" optional="show"/>
+                  <field name="net_consumption_qty" optional="show"/>
+                  <field name="returned_qty" optional="show"/>
+                  <field name="reserved_qty" optional="show"/>
+                  <field name="available_qty" optional="show"/>
+                  <field name="unclassified_inbound_qty" optional="show"/>
+                  <field name="unclassified_outbound_qty" optional="show"/>
+                  <field name="adjusted_expected_qty" optional="show"/>
+                  <field name="coverage_difference" optional="show"/>
+                  <field name="count_recorded"/>
+                  <field name="counted_qty"/>
+                  <field name="count_discrepancy_qty"/>
+                  <field name="investigation_notes"/>
+                  <field name="currency_id" column_invisible="True"/>
+                  <field name="cost_basis"/>
+                  <field name="budget_unit_rate" invisible="cost_basis != 'available'"/>
+                  <field name="estimated_discrepancy_value" invisible="cost_basis != 'available'" widget="monetary"/>
+                </list>
+              </field>
+            </page>
+            <page string="Evidence">
+              <field name="evidence_ids" readonly="state not in ['draft','review']">
+                <list editable="bottom" delete="0">
+                  <field name="filename" column_invisible="True"/>
+                  <field name="file" filename="filename" widget="binary"/>
+                  <field name="description"/>
+                  <field name="create_uid" readonly="1"/>
+                  <field name="create_date" readonly="1"/>
+                </list>
+              </field>
+            </page>
+            <page string="Notes and Decisions">
+              <group>
+                <field name="notes" readonly="state != 'draft'"/>
+                <field name="rejection_reason" invisible="not rejection_reason"/>
+                <field name="cancellation_reason" invisible="not cancellation_reason"/>
+                <field name="exception_reason"/>
+              </group>
+            </page>
+          </notebook>
+        </sheet>
+        <chatter/>
+      </form>
+    </field>
+  </record>
+  <record id="action_reconciliation" model="ir.actions.act_window">
+    <field name="name">Site Reconciliation</field>
+    <field name="res_model">gt.smc.reconciliation</field>
+    <field name="view_mode">list,form</field>
+  </record>
+  <menuitem id="menu_reconciliation" name="Site Reconciliation" action="action_reconciliation" parent="menu_reconcile"/>
+  <record id="view_discrepancy_list" model="ir.ui.view">
+    <field name="name">gt.smc.discrepancy.list</field>
+    <field name="model">gt.smc.reconciliation.line</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0" decoration-success="discrepancy_status == 'matched'" decoration-danger="discrepancy_status in ['missing','shortage']" decoration-warning="discrepancy_status in ['unresolved','investigate','surplus']">
+        <field name="site_id"/>
+        <field name="reconciliation_id"/>
+        <field name="product_id"/>
+        <field name="product_uom_id"/>
+        <field name="discrepancy_status"/>
+        <field name="expected_balance_qty"/>
+        <field name="physical_on_hand_qty"/>
+        <field name="discrepancy_qty"/>
+        <field name="explained_external_net_qty"/>
+        <field name="residual_discrepancy_qty"/>
+        <field name="unresolved_count"/>
+        <field name="opening_qty" optional="show"/>
+        <field name="gross_issued_qty" optional="show"/>
+        <field name="gross_installed_qty" optional="show"/>
+        <field name="gross_wastage_qty" optional="show"/>
+        <field name="installed_reversal_qty" optional="show"/>
+        <field name="wastage_reversal_qty" optional="show"/>
+        <field name="net_installed_qty" optional="show"/>
+        <field name="net_wastage_qty" optional="show"/>
+        <field name="net_consumption_qty" optional="show"/>
+        <field name="returned_qty" optional="show"/>
+        <field name="reserved_qty" optional="show"/>
+        <field name="available_qty" optional="show"/>
+        <field name="unclassified_inbound_qty" optional="show"/>
+        <field name="unclassified_outbound_qty" optional="show"/>
+        <field name="adjusted_expected_qty" optional="show"/>
+        <field name="coverage_difference" optional="show"/>
+        <field name="count_recorded"/>
+        <field name="counted_qty"/>
+        <field name="count_discrepancy_qty"/>
+        <field name="investigation_notes"/>
+        <field name="currency_id" column_invisible="True"/>
+        <field name="cost_basis"/>
+        <field name="budget_unit_rate" invisible="cost_basis != 'available'"/>
+        <field name="estimated_discrepancy_value" invisible="cost_basis != 'available'" widget="monetary"/>
+      </list>
+    </field>
+  </record>
+  <record id="view_discrepancy_search" model="ir.ui.view">
+    <field name="name">gt.smc.discrepancy.search</field>
+    <field name="model">gt.smc.reconciliation.line</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="site_id"/>
+        <field name="product_id"/>
+        <field name="discrepancy_status"/>
+        <field name="company_id"/>
+        <filter name="status" string="Status" context="{'group_by':'discrepancy_status'}"/>
+        <filter name="product" string="Material" context="{'group_by':'product_id'}"/>
+      </search>
+    </field>
+  </record>
+  <record id="action_discrepancies" model="ir.actions.act_window">
+    <field name="name">Stock Discrepancies</field>
+    <field name="res_model">gt.smc.reconciliation.line</field>
+    <field name="view_mode">list</field>
+    <field name="domain">['|',('discrepancy_status','!=','matched'),('count_discrepancy_qty','!=',0)]</field>
+  </record>
+  <menuitem id="menu_discrepancies" name="Stock Discrepancies" parent="menu_reconcile" action="action_discrepancies"/>
+</odoo>

@@ -266,6 +266,18 @@ class Move(models.Model):
                 v.update({RL: self[RL].id, LOT: self[LOT].id})
         return values
 
+    def _recompute_state(self):
+        # Inventory recomputes reservation state during legitimate picked
+        # quantity edits. Never accept a state supplied by the caller.
+        linked = self.filtered(RL)
+        if not linked:
+            return super()._recompute_state()
+        for doc, moves in linked.grouped(lambda m: m[RL].return_id).items():
+            with authorized(doc):
+                super(Move, moves)._recompute_state()
+        if self - linked:
+            return super(Move, self - linked)._recompute_state()
+
     def _action_assign(self, force_qty=False):
         linked = self.filtered(RL)
         if not linked:

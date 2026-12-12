@@ -276,7 +276,7 @@ class AdjustmentLine(models.Model):
                             [tuple(self.adjustment_id.original_consumption_id.ids)])
         self.env.cr.execute('SELECT id FROM stock_move WHERE id IN %s ORDER BY id FOR UPDATE',
                             [tuple(self.original_stock_move_id.ids)])
-        self._limits()
+        self.invalidate_recordset(['actual_reversed_qty', 'previously_reversed_qty', 'available_reversal_qty'])
         serials = self.filtered(lambda l: l.product_id.tracking == 'serial').lot_id
         if serials:
             self.env.cr.execute('UPDATE stock_lot SET write_date=write_date WHERE id IN %s', [tuple(serials.ids)])
