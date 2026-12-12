@@ -46,7 +46,7 @@ def assigned(site, user, roles):
 
 def decision(doc, action):
     return dict(type='ir.actions.act_window', name=_('Record Decision'), target='new', view_mode='form',
-                res_model='gt.smc.decision', context={'default_' + doc._key: doc.id, 'default_mode': action})
+                res_model='gt.smc.control.decision', context={'default_' + doc._key: doc.id, 'default_mode': action})
 
 
 def reason_required(reason):
@@ -376,7 +376,7 @@ class Evidence(models.Model):
 
 
 class Decision(models.TransientModel):
-    _name = 'gt.smc.decision'
+    _name = 'gt.smc.control.decision'
     _description = 'Site decision'
 
     return_id = relation('return')
