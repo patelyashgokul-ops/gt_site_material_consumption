@@ -40,6 +40,7 @@ class TestMaterialIssue(SmcCase):
                 'location_dest_id': self.warehouse.lot_stock_id.id})]})
         picking.action_confirm()
         if lot:
+            picking.move_line_ids.unlink()
             self.env['stock.move.line'].create({'move_id': picking.move_ids.id,
                 'picking_id': picking.id, 'product_id': product.id, 'uom_id': product.uom_id.id,
                 'quantity': qty, 'lot_id': lot.id, 'location_id': picking.location_id.id,
@@ -196,7 +197,7 @@ class TestMaterialIssue(SmcCase):
     def test_stale_baseline(self):
         issue = self.issue()
         issue.action_submit()
-        revision = self.revision(issue.plan_id)
+        revision = self.revision(issue.plan_id.with_user(self.manager))
         revision.action_submit()
         revision.with_user(self.approver).action_approve()
         with self.assertRaises(UserError):

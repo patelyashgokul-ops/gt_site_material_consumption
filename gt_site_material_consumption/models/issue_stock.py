@@ -174,6 +174,10 @@ class Move(models.Model):
         with native_scope():
             return super()._action_confirm(merge=merge, merge_into=merge_into, create_proc=create_proc)
 
+    def _recompute_state(self):
+        with native_scope():
+            return super()._recompute_state()
+
     def _action_cancel(self):
         issues = self.mapped('gt_smc_issue_line_id.issue_id')
         if issues:
@@ -222,7 +226,7 @@ class MoveLine(models.Model):
                 raise ValidationError(_('Stock details must match the authorized material, company, source, destination and UoM; consignment is unsupported.'))
             if ml.lot_id and (ml.lot_id.product_id != ml.product_id or ml.lot_id.company_id and ml.lot_id.company_id != issue.company_id):
                 raise ValidationError(_('Lot or serial must match the authorized product and company.'))
-            if ml.product_id.tracking != 'none' and ml.lot_name and not ml.lot_id:
+            if ml.product_id.tracking and ml.lot_name and not ml.lot_id:
                 raise ValidationError(_('Select an existing lot or serial; material issues cannot create tracking identities.'))
 
     @api.model_create_multi
@@ -266,7 +270,7 @@ class MoveLine(models.Model):
             for ml in linked:
                 if not ml.picked:
                     continue
-                if ml.product_id.tracking != 'none' and not ml.lot_id:
+                if ml.product_id.tracking and not ml.lot_id:
                     raise UserError(_('Select a valid existing lot or serial before issuing tracked stock.'))
                 key = (ml.product_id.id, ml.location_id.id, ml.lot_id.id, ml.package_id.id)
                 needed[key] += ml.quantity_product_uom
