@@ -170,6 +170,8 @@ class Report(models.TransientModel):
     def action_source(self):
         self.ensure_one()
         self.check_access('read')
+        if not self.source_model or not self.source_id:
+            raise UserError(_('This row has no single source document.'))
         doc = self.env[self.source_model].browse(self.source_id)
         doc.check_access('read')
         return dict(type='ir.actions.act_window', res_model=doc._name, res_id=doc.id, views=[(False, 'form')])
@@ -540,6 +542,8 @@ class Wizard(models.TransientModel):
                 w.coverage = w._coverage(rows)
                 w.stock_coverage = w._coverage(stock)
                 w.ambiguous = sum(r.get('basis') == 'ambiguous' for r in stock)
+                w.stock_costed = sum(r.get('basis') == 'available' for r in stock)
+                w.history_costed = sum(r.get('historical_basis') == 'available' for r in rows)
                 w.uncosted = sum(r.get('basis') == 'missing' for r in rows)
                 w.costed = sum(r.get('basis') == 'available' for r in rows)
                 w.cost_variance_percent = percent(sum(r.get('variance_value', 0) for r in rows),
@@ -564,6 +568,8 @@ class Wizard(models.TransientModel):
     coverage = fields.Char(compute='_dashboard', groups=FINANCE)
     stock_coverage = fields.Char(compute='_dashboard', groups=FINANCE)
     ambiguous = fields.Integer(compute='_dashboard', groups=FINANCE)
+    stock_costed = fields.Integer(compute='_dashboard', groups=FINANCE)
+    history_costed = fields.Integer(compute='_dashboard', groups=FINANCE)
     uncosted = fields.Integer(compute='_dashboard', groups=FINANCE)
     costed = fields.Integer(compute='_dashboard', groups=FINANCE)
     unused_value = fields.Monetary(compute='_dashboard', groups=FINANCE)

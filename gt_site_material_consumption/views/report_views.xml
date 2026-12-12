@@ -80,22 +80,24 @@
           </div>
           <div groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller,gt_site_material_consumption.group_admin" invisible="mode != 'current'">
             <h3>Budget and usage · <field name="currency_id" readonly="1"/></h3>
+            <field name="stock_costed" invisible="1"/>
+            <field name="history_costed" invisible="1"/>
             <div role="status" class="alert alert-warning" invisible="not coverage"><field name="coverage"/></div>
             <div class="d-flex flex-wrap gap-2 mb-3">
               <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
-                <span class="d-block text-muted">Approved budget</span><field name="budget" class="fs-4 fw-bold"/>
+                <span class="d-block text-muted">Approved budget</span><field name="budget" class="fs-4 fw-bold" invisible="not costed"/><span invisible="costed">Unavailable</span>
               </button>
               <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
-                <span class="d-block text-muted">Baseline usage</span><field name="usage_value" class="fs-4 fw-bold"/>
+                <span class="d-block text-muted">Baseline usage</span><field name="usage_value" class="fs-4 fw-bold" invisible="not costed"/><span invisible="costed">Unavailable</span>
               </button>
               <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
-                <span class="d-block text-muted">Usage variance</span><field name="variance_value" class="fs-4 fw-bold"/>
+                <span class="d-block text-muted">Usage variance</span><field name="variance_value" class="fs-4 fw-bold" invisible="not costed"/><span invisible="costed">Unavailable</span>
               </button>
               <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
-                <span class="d-block text-muted">Historical usage</span><field name="historical_value" class="fs-4 fw-bold"/>
+                <span class="d-block text-muted">Historical usage</span><field name="historical_value" class="fs-4 fw-bold" invisible="not history_costed"/><span invisible="history_costed">Unavailable</span>
               </button>
               <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
-                <span class="d-block text-muted">Historical waste</span><field name="historical_waste" class="fs-4 fw-bold"/>
+                <span class="d-block text-muted">Historical waste</span><field name="historical_waste" class="fs-4 fw-bold" invisible="not history_costed"/><span invisible="history_costed">Unavailable</span>
               </button>
             </div>
             <div class="mb-3">Costed rows <field name="costed"/> · Missing rates <field name="uncosted"/> · Budget variance <field name="cost_variance_percent"/></div>
@@ -103,7 +105,8 @@
               <h4>Shared inventory estimates</h4>
               <div class="alert alert-warning" role="status" invisible="not stock_coverage"><field name="stock_coverage"/></div>
               <button name="action_view" type="object" class="btn btn-light border p-3" context="{'smc_card':'stock'}">
-                Expected unused <field name="unused_value"/> · Signed residual <field name="residual_value"/> · Ambiguous rates <field name="ambiguous"/>
+                <span invisible="not stock_costed">Expected unused <field name="unused_value"/> · Signed residual <field name="residual_value"/></span>
+                <span invisible="stock_costed">Estimate unavailable</span> · Ambiguous rates <field name="ambiguous"/>
               </button>
             </div>
             <p class="text-muted">Operational budget-rate usage analysis. These amounts are not actual accounting expenses or inventory valuation.</p>
