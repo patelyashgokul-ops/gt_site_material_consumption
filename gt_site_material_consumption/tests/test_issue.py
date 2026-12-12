@@ -590,3 +590,18 @@ class TestMaterialIssue(SmcCase):
         with self.assertRaises(UserError):
             self.env['gt.smc.issue'].with_user(self.engineer).create({'site_id': self.site.id,
                 'company_id': self.a.id, 'plan_id': issue.plan_id.id})
+
+    def test_task_specific_plan_comparisons(self):
+        second_task = self.env['project.task'].create({'name': 'Second material task', 'project_id': self.project.id})
+        plan = self.plan(empty=True, line_ids=[fields.Command.create(self.line_values(task_id=task.id)) for task in (self.task, second_task)])
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        for plan_line in plan.line_ids:
+            issue = self.env['gt.smc.issue'].with_user(self.engineer).create({'site_id': self.site.id,
+                'company_id': self.a.id, 'plan_id': plan.id,
+                'line_ids': [fields.Command.create({'plan_line_id': plan_line.id, 'task_id': plan_line.task_id.id,
+                    'product_id': self.product.id, 'product_uom_id': self.unit.id, 'requested_qty': 2})]})
+            issue.action_submit()
+            issue.with_user(self.approver).action_approve()
+            self.assertEqual(issue.line_ids.over_plan_qty, 0)
+            self.assertEqual(issue.line_ids.outstanding_approved_qty, 2)

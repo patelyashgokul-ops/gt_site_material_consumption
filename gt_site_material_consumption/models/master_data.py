@@ -106,3 +106,14 @@ class Company(models.Model):
             if self.env['gt.smc.plan'].sudo().search_count([('company_id', 'in', self.ids)]):
                 raise UserError(_('Companies with material plan history cannot change currency.'))
         return super().write(vals)
+
+
+class PickingType(models.Model):
+    _inherit = 'stock.picking.type'
+
+    def write(self, vals):
+        if {'company_id', 'warehouse_id', 'code'} & vals.keys():
+            if self.env['gt.smc.site'].sudo().with_context(active_test=False).search_count([
+                    ('issue_picking_type_id', 'in', self.ids)]):
+                raise UserError(_('Operation types configured for construction sites cannot change company, warehouse or transfer code.'))
+        return super().write(vals)

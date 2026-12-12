@@ -223,7 +223,7 @@ class MoveLine(models.Model):
             issue = move.gt_smc_issue_line_id.issue_id
             if (not move.gt_smc_issue_line_id or ml.picking_id != move.picking_id or ml.product_id != move.product_id
                     or ml.company_id != issue.company_id or not ml.location_id._child_of(issue.source_location_id)
-                    or ml.location_id.company_id != issue.company_id or ml.location_id.usage != 'internal'
+                    or not ml.location_id.active or ml.location_id.company_id != issue.company_id or ml.location_id.usage != 'internal'
                     or ml.location_dest_id != issue.destination_location_id or ml.owner_id
                     or not ml.uom_id._has_common_reference(move.uom_id)
                     or not math.isfinite(ml.quantity) or ml.quantity < 0):
