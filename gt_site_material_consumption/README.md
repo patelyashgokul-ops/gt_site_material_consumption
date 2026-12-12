@@ -21,8 +21,10 @@ Assigned engineers, supervisors or the site manager record observed usage on an
 active site against the currently effective revision. Select each plan line or
 explain an absent product/task when site policy allows unplanned usage. Use the
 line form for installed and wasted quantities, reason and lot allocations. Choose
-existing site stock by lot or serial in entry units. Unpack packaged quantities
-first. Third-party stock is excluded. Site Stock shows physical, reserved, free
+existing site stock by lot or serial in entry units. Draft allocations require
+eligible stock at the selected site. Copies start without tracking allocations,
+so select the lots or serials again. Unpack packaged quantities first.
+Third-party stock is excluded. Site Stock shows physical, reserved, free
 and eligible unpackaged quantities separately.
 
 Attach document-level wastage evidence and excess justification as applicable.
@@ -66,6 +68,11 @@ stock by product and lot. The current allowance uses the company partner timezon
 or UTC, effective date and actual approval time, including superseded predecessors.
 Later manager-approved excess does not retroactively invalidate earlier approved
 commitments. Approval-time snapshots are separate from current comparisons.
+Remaining base allowance includes all posted and approved quantities, including
+the current entry once it is approved. Draft and pending quantities do not
+reduce it. If another approval is released during manager review, the manager
+still completes that review against the updated projection. Storekeepers without
+a review, entry or controller role cannot see pending quantities.
 
 Budget usage uses normalized approved rates and company rounding. Missing rates
 are flagged as unavailable. These figures are operational controls only.

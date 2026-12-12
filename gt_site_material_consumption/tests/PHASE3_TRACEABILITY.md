@@ -37,14 +37,14 @@ The 100 requested checks are grouped into Odoo test methods in test_consumption.
 | P3-T31 | Excess above base but within tolerance. | `test_C_excess_and_boundary` |
 | P3-T32 | Excess above tolerance detection. | `test_C_excess_and_boundary` |
 | P3-T33 | Zero tolerance enforcement. | `test_closed_site_and_zero_tolerance` |
-| P3-T34 | Pending manager approval workflow. | `test_C_excess_and_boundary` |
+| P3-T34 | Pending manager approval workflow. | `test_C_excess_and_boundary`, `test_manager_review_after_other_commitment_released` |
 | P3-T35 | Unauthorized excess approval. | `test_C_excess_and_boundary` |
 | P3-T36 | Independent manager approval. | `test_C_excess_and_boundary` |
 | P3-T37 | Missing excess reason rejection. | `test_C_excess_and_boundary` |
 | P3-T38 | Unplanned consumption disabled. | `test_unplanned` |
 | P3-T39 | Unplanned consumption manager approval. | `test_unplanned` |
 | P3-T40 | Approved commitments included. | `test_D_commitment_conversion`, `test_B_commitments` |
-| P3-T41 | Current commitment not counted twice. | `test_A_combined`, `test_B_commitments` |
+| P3-T41 | Current commitment not counted twice. | `test_A_combined`, `test_B_commitments`, `test_remaining_base_includes_active_document` |
 | P3-T42 | Cancelled commitment excluded. | `test_C_excess_and_boundary` |
 | P3-T43 | Revision cumulative consumption preserved. | `test_E_revision` |
 | P3-T44 | Future-effective revision handling. | `test_future_revision` |
@@ -57,7 +57,7 @@ The 100 requested checks are grouped into Odoo test methods in test_consumption.
 | P3-T51 | Insufficient stock posting rejection. | `test_F_stock_and_J_unclassified` |
 | P3-T52 | Same-product multi-task availability. | `test_multitask` |
 | P3-T53 | Lot allocation total mismatch. | `test_lot_allocations` |
-| P3-T54 | Valid lot-tracked consumption. | `test_lot_allocations` |
+| P3-T54 | Valid lot-tracked consumption. | `test_lot_allocations`, `test_draft_lot_must_be_present_at_site` |
 | P3-T55 | Valid serial-tracked consumption. | `test_H_serial` |
 | P3-T56 | Duplicate serial rejection. | `test_H_serial` |
 | P3-T57 | Installed and wasted serial conflict. | `test_H_serial` |
@@ -92,14 +92,14 @@ The 100 requested checks are grouped into Odoo test methods in test_consumption.
 | P3-T86 | Budget-rate cost calculation. | `test_A_combined` |
 | P3-T87 | Missing cost basis handling. | `test_unplanned` |
 | P3-T88 | Cross-company isolation. | `test_evidence_security` |
-| P3-T89 | Cross-site access protection. | `test_evidence_security` |
+| P3-T89 | Cross-site access protection. | `test_evidence_security`, `test_draft_lot_must_be_present_at_site`, `test_storekeeper_cannot_read_pending_totals` |
 | P3-T90 | Unauthorized attachment access. | `test_evidence_security`, `test_evidence_http` |
 | P3-T91 | Approved evidence replacement rejection. | `test_evidence_security` |
 | P3-T92 | Audit history accuracy. | `test_I_security`, `test_review_evidence_and_reauthorization` |
 | P3-T93 | Duplicate activity prevention. | `test_review_evidence_and_reauthorization`, `test_input_contracts` |
 | P3-T94 | Unposted cancellation commitment release. | `test_independence_closure` |
 | P3-T95 | Site closure with pending consumption. | `test_independence_closure` |
-| P3-T96 | Closed site posting rejection. | `test_closed_site_and_zero_tolerance`, `test_independence_closure` |
+| P3-T96 | Closed site posting rejection. | `test_closed_site_and_zero_tolerance`, `test_independence_closure`, `test_closed_site_rejected_document_stays_rejected` |
 | P3-T97 | Unclassified movement exclusion. | `test_B_commitments`, `test_F_stock_and_J_unclassified` |
 | P3-T98 | Unrelated stock workflow regression. | `test_F_stock_and_J_unclassified` |
 | P3-T99 | Existing material issue regression. | `test_issue.py` |
