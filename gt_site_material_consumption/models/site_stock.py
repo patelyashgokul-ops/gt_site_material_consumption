@@ -14,9 +14,9 @@ class SiteStock(models.Model):
     product_uom_id = fields.Many2one('uom.uom', readonly=True)
     lot_id = fields.Many2one('stock.lot', readonly=True, groups='stock.group_stock_user')
     lot_name = fields.Char(readonly=True)
-    quantity = fields.Float(readonly=True)
-    reserved_quantity = fields.Float(readonly=True)
-    available_quantity = fields.Float(readonly=True)
+    quantity = fields.Float(digits=0, min_display_digits='Product Unit', readonly=True)
+    reserved_quantity = fields.Float(digits=0, min_display_digits='Product Unit', readonly=True)
+    available_quantity = fields.Float(digits=0, min_display_digits='Product Unit', readonly=True)
 
     def init(self):
         self.env.cr.execute('''CREATE OR REPLACE VIEW gt_smc_site_stock AS
@@ -30,3 +30,4 @@ class SiteStock(models.Model):
             JOIN product_template t ON t.id = p.product_tmpl_id
             LEFT JOIN stock_lot lot ON lot.id = q.lot_id
         ''')
+

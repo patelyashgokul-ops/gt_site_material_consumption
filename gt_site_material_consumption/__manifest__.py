@@ -1,7 +1,7 @@
 {
     'name': 'Site Material Consumption',
-    'summary': 'Controlled site configuration and immutable material plan baselines',
-    'description': 'Secure site configuration, material plans, independent approvals and immutable revision history.',
+    'summary': 'Approved site material plans and controlled native inventory issues',
+    'description': 'Secure site configuration, immutable material plan revisions, independent issue approvals, native internal transfers and partial delivery tracking.',
     'version': '20.0.1.0.0',
     'author': 'Golok Technology',
     'maintainer': 'Golok Technology',
