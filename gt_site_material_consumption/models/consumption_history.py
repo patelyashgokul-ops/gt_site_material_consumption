@@ -12,6 +12,7 @@ EVENTS = ('consumption_submitted', 'consumption_reviewed', 'excess_detected', 'm
           'consumption_rejected', 'consumption_draft', 'commitment_released', 'consumption_cancelled',
           'evidence_appended', 'installed_posted', 'wastage_posted', 'consumption_posted')
 EVIDENCE = 'gt.smc.consumption.evidence'
+PROTECTED = {EVIDENCE, 'gt.smc.evidence'}
 _upload = ContextVar('smc_evidence_upload', default=False)
 
 
@@ -103,20 +104,21 @@ class EvidenceAttachment(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
-            if vals.get('res_model', self.env.context.get('default_res_model')) == EVIDENCE:
+            model = vals.get('res_model', self.env.context.get('default_res_model'))
+            if model in PROTECTED:
                 if not _upload.get() or vals.get('res_field') != 'file':
                     raise AccessError(_('Use the consumption evidence upload.'))
-                doc = self.env[EVIDENCE].sudo().browse(vals['res_id']).consumption_id
+                doc = self.env[model].sudo().browse(vals['res_id'])
                 vals.update(company_id=doc.company_id.id, public=False, access_token=False)
         return super().create(vals_list)
 
     def _guard_evidence(self):
-        if any(a.res_model == EVIDENCE for a in self.sudo()):
+        if any(a.res_model in PROTECTED for a in self.sudo()):
             raise AccessError(_('Consumption evidence cannot be replaced, shared or deleted.'))
 
     def write(self, vals):
         self._guard_evidence()
-        if vals.get('res_model') == EVIDENCE:
+        if vals.get('res_model') in PROTECTED:
             raise AccessError(_('Existing attachments cannot be linked as consumption evidence.'))
         return super().write(vals)
 

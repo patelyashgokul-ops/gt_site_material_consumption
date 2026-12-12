@@ -48,8 +48,8 @@ class ConsumptionPosting(models.Model):
 
     def _check_stock(self, include_commitments):
         lines = self.line_ids
-        if include_commitments:
-            lines |= self.env['gt.smc.consumption.line'].search([
+        if lines:
+            lines = lines.sudo() | self.env['gt.smc.consumption.line'].sudo().search([
                 ('site_id', '=', self.site_id.id), ('product_id', 'in', lines.product_id.ids),
                 ('consumption_id', '!=', self.id), ('consumption_id.state', '=', 'approved')])
         required = defaultdict(float)
@@ -62,13 +62,12 @@ class ConsumptionPosting(models.Model):
             required[line.product_id.id, lot] += qty
         if serials and self.env['stock.move.line'].sudo().search_count([
                 ('lot_id', 'in', list(serials)), ('move_id.gt_smc_consumption_id', '!=', False),
+                ('move_id.returned_move_ids', 'not any', [('state', '=', 'done'),
+                    ('gt_smc_adjustment_line_id.adjustment_id.state', '=', 'posted')]),
                 ('state', '=', 'done')], limit=1):
             raise UserError(_('A previously consumed serial cannot be reused.'))
-        balances = self._balances(lock=True)
-        for key, qty in required.items():
-            physical, free = balances.get(key, (0, 0))
-            if min(physical, free) < qty - 1e-9 or key[1] in serials and physical != 1:
-                raise UserError(_('Insufficient eligible site stock. Check reservations, commitments and tracking. Unpack stock first and exclude third-party stock.'))
+        from .material_return import check_stock
+        check_stock(self.site_id, lines.product_id, required)
 
     def _move_values(self, line, kind, lot, qty):
         dest = self.wastage_location_id if kind == 'wastage' else self.consumption_location_id
@@ -239,7 +238,10 @@ class Move(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         for v in vals_list:
-            guard_targets(self, v, {'picking_id': 'stock.picking', 'origin_returned_move_id': 'stock.move'}, True)
+            from .return_stock import allowed, AL
+            guard_targets(self, v, {'picking_id': 'stock.picking'}, True)
+            if not v.get(AL) or not allowed(self.env['gt.smc.adjustment.line'].sudo().browse(v[AL]).adjustment_id):
+                guard_targets(self, v, {'origin_returned_move_id': 'stock.move'}, True)
             if any(v.get(f) or self.env.context.get('default_' + f) for f in (LINK, LINE, KIND, LOT)):
                 if not _posting.get() or v.get(LINK) != _posting.get():
                     protected(self)

@@ -17,6 +17,7 @@ class SiteInventory(models.Model):
         locations = self.mapped('location_id')
         groups = self.env['stock.move'].sudo()._read_group([
             ('state', '=', 'done'), ('gt_smc_issue_line_id', '=', False), ('gt_smc_consumption_line_id', '=', False),
+            ('gt_smc_return_line_id', '=', False), ('gt_smc_adjustment_line_id', '=', False),
             '|', ('location_id', 'in', locations.ids), ('location_dest_id', 'in', locations.ids),
         ], ['location_id', 'location_dest_id'], ['__count'])
         affected = {loc.id for source, dest, count in groups for loc in (source, dest) if count}

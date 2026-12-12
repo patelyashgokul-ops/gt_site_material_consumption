@@ -128,6 +128,9 @@ class ConsumptionLine(models.Model):
     gross_issued = measure(compute='_live')
     gross_installed = measure(compute='_live')
     gross_wasted = measure(compute='_live')
+    net_installed = measure(compute='_live')
+    net_wastage = measure(compute='_live')
+    net_consumption = measure(compute='_live')
     pending_qty = measure(compute='_live', groups=','.join(
         [FINANCE, PREFIX + 'group_engineer', PREFIX + 'group_supervisor']))
     live_planned = measure(compute='_live')
@@ -231,11 +234,17 @@ class ConsumptionLine(models.Model):
                 filters.append((field + '.consumption_id.state', '=', 'posted'))
             for detail, kind, qty in moves._read_group(filters, [field, 'gt_smc_consumption_type'], ['quantity_product_uom:sum']):
                 totals[detail.site_id.id, detail.product_id.id, detail.task_id.id]['issued' if issue else kind] += qty
+        link = 'gt_smc_adjustment_line_id'
+        for detail, qty in moves._read_group([
+                (link + '.site_id', 'in', self.site_id.ids), ('product_id', 'in', self.product_id.ids),
+                (link + '.adjustment_id.state', '=', 'posted'), ('state', '=', 'done')],
+                [link], ['quantity_product_uom:sum']):
+            source = detail.original_consumption_line_id
+            totals[source._key()][detail.adjustment_id.adjustment_type + '_reversal'] += qty
         return totals
 
     def _net(self, amounts):
-        # Future compensating movements belong here. Gross completions stay intact.
-        return amounts['installed'] + amounts['wastage']
+        return amounts['installed'] + amounts['wastage'] - amounts['installed_reversal'] - amounts['wastage_reversal']
 
     def _comparisons(self, usage=None):
         if usage is None:
@@ -258,7 +267,8 @@ class ConsumptionLine(models.Model):
         return result
 
     @api.depends('normalized_total_qty', 'site_id.consumption_tolerance', 'task_id', 'product_id',
-                 'consumption_id.state', 'site_id.consumption_ids.state', 'site_id.plan_ids.state')
+                 'consumption_id.state', 'site_id.consumption_ids.state', 'site_id.plan_ids.state',
+                 'site_id.adjustment_ids.state')
     def _live(self):
         usage = self._usage()
         for line, data in self._comparisons(usage).items():
@@ -266,6 +276,9 @@ class ConsumptionLine(models.Model):
             line.gross_issued = totals['issued']
             line.gross_installed = totals['installed']
             line.gross_wasted = totals['wastage']
+            line.net_installed = totals['installed'] - totals['installed_reversal']
+            line.net_wastage = totals['wastage'] - totals['wastage_reversal']
+            line.net_consumption = line._net(totals)
             line.pending_qty = totals['pending']
             line.live_planned, _, line.live_posted, line.live_commitments, line.live_projected, line.live_allowed, line.live_excess, line.live_breach = data.values()
             # Projection excludes the current line before adding it back.

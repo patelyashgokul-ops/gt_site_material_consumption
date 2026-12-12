@@ -37,7 +37,7 @@ class StockLocation(models.Model):
                 raise UserError(_('Configured consumption destinations must retain their identity.'))
             self._smc_check_change([vals['location_id']] if vals.get('location_id') else [])
             if 'source_location_id' in self.env['gt.smc.site']._fields and self.env['gt.smc.site'].sudo().with_context(active_test=False).search_count([
-                    ('source_location_id', 'child_of', self.ids)]):
+                    '|', ('source_location_id', 'child_of', self.ids), ('return_location_id', 'child_of', self.ids)]):
                 raise UserError(_('Configured issue source hierarchies cannot change.'))
         return super().write(vals)
 
@@ -120,6 +120,7 @@ class PickingType(models.Model):
     def write(self, vals):
         if {'company_id', 'warehouse_id', 'code'} & vals.keys():
             if self.env['gt.smc.site'].sudo().with_context(active_test=False).search_count([
-                    '|', ('issue_picking_type_id', 'in', self.ids), ('consumption_picking_type_id', 'in', self.ids)]):
+                    '|', '|', ('issue_picking_type_id', 'in', self.ids), ('consumption_picking_type_id', 'in', self.ids),
+                    ('return_picking_type_id', 'in', self.ids)]):
                 raise UserError(_('Operation types configured for construction sites cannot change company, warehouse or transfer code.'))
         return super().write(vals)
