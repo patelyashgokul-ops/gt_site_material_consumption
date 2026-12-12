@@ -152,6 +152,77 @@ class TestMaterialIssue(SmcCase):
         with self.assertRaises(UserError):
             issue.line_ids.write({'requested_qty': 600})
 
+    def test_draft_and_reviewer_form_edits(self):
+        from odoo.tests import Form
+        issue = self.issue(500)
+        with Form(issue) as request:
+            with request.line_ids.edit(0) as line:
+                line.requested_qty = 400
+        self.assertEqual(issue.line_ids.approved_qty, 400)
+        issue.action_submit()
+        reviewer = issue.with_user(self.supervisor)
+        with Form(reviewer) as review:
+            with review.line_ids.edit(0) as line:
+                line.approved_qty = 300
+        self.assertEqual(issue.line_ids.approved_qty, 300)
+        for command in (fields.Command.delete(issue.line_ids.id),
+                        fields.Command.update(issue.line_ids.id, {'requested_qty': 600}),
+                        fields.Command.update(issue.line_ids.id, {'approved_qty': 401})):
+            with self.assertRaises(UserError):
+                reviewer.write({'line_ids': [command]})
+        issue.action_reset_draft()
+        self.assertEqual(issue.line_ids.approved_qty, 400)
+        issue.action_submit()
+        reviewer.write({'line_ids': [fields.Command.update(issue.line_ids.id, {'approved_qty': 250})]})
+        reviewer.action_approve()
+        self.assertEqual(self.transfer(issue).move_ids.product_uom_qty, 250)
+
+    def test_draft_cannot_preapprove_reduction(self):
+        with self.assertRaises(UserError):
+            self.issue(500, approved_qty=300)
+
+    def test_stock_user_without_issue_processing_role(self):
+        self.engineer.group_ids |= self.env.ref('stock.group_stock_user')
+        self.receive(10)
+        issue = self.authorized(10)
+        picking = self.transfer(issue).with_user(self.engineer)
+        for action in (picking.do_unreserve, picking.action_assign, picking.button_validate):
+            with self.assertRaises(AccessError):
+                action()
+        self.assertEqual(issue.line_ids.reserved_qty, 10)
+        self.assertEqual(issue.line_ids.issued_qty, 0)
+
+    def test_over_plan_and_nonzero_site_reservation(self):
+        plan = self.plan(empty=True, line_ids=[fields.Command.create(self.line_values(planned_qty=1000))])
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        self.receive(1200)
+        for qty in (700, 500):
+            issue = self.env['gt.smc.issue'].with_user(self.engineer).create({
+                'site_id': self.site.id, 'company_id': self.a.id, 'plan_id': plan.id,
+                'line_ids': [fields.Command.create({'plan_line_id': plan.line_ids.id,
+                    'product_id': self.product.id, 'product_uom_id': self.unit.id, 'requested_qty': qty})]})
+            issue.action_submit()
+            if qty == 500:
+                self.assertEqual(issue.line_ids.over_plan_qty, 200)
+            issue.with_user(self.approver).action_approve()
+            self.complete(self.transfer(issue))
+        self.assertEqual(issue.line_ids.cumulative_gross_qty, 1200)
+        self.assertEqual(issue.line_ids.over_plan_qty, 200)
+        self.assertFalse(issue.line_ids.quantity_discrepancy)
+        picking = self.env['stock.picking'].create({
+            'picking_type_id': self.warehouse.int_type_id.id,
+            'location_id': self.site.location_id.id, 'location_dest_id': self.warehouse.lot_stock_id.id,
+            'move_ids': [fields.Command.create({'product_id': self.product.id, 'uom_id': self.unit.id,
+                'product_uom_qty': 75, 'location_id': self.site.location_id.id,
+                'location_dest_id': self.warehouse.lot_stock_id.id})]})
+        picking.action_confirm()
+        picking.action_assign()
+        summary = self.env['gt.smc.site.stock'].with_user(self.engineer).search([('site_id', '=', self.site.id)])
+        self.assertEqual(sum(summary.mapped('quantity')), 1200)
+        self.assertEqual(sum(summary.mapped('reserved_quantity')), 75)
+        self.assertEqual(sum(summary.mapped('available_quantity')), 1125)
+
     def test_negative_stock_and_overissue_rejected(self):
         self.receive(100)
         issue = self.authorized()
@@ -215,10 +286,12 @@ class TestMaterialIssue(SmcCase):
     def test_lot_issue_native(self):
         self.product.tracking = 'lot'
         lot = self.env['stock.lot'].create({'name': 'SMC LOT', 'product_id': self.product.id, 'company_id': self.a.id})
-        self.receive(10, lot=lot)
+        second = self.env['stock.lot'].create({'name': 'SMC LOT 2', 'product_id': self.product.id, 'company_id': self.a.id})
+        self.receive(6, lot=lot)
+        self.receive(4, lot=second)
         issue = self.authorized(10)
         picking = self.transfer(issue)
-        self.assertEqual(picking.move_line_ids.lot_id, lot)
+        self.assertEqual(picking.move_line_ids.lot_id, lot | second)
         self.complete(picking)
         self.assertEqual(issue.line_ids.issued_qty, 10)
 
