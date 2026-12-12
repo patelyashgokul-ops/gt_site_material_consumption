@@ -33,6 +33,7 @@ class TestReporting(test_consumption.ConsumptionCase):
     complete = test_phase4.TestPhase4.complete
     remove = test_phase4.TestPhase4.remove
     rate = 400
+    inventory_unit = 'Bags'
 
     @classmethod
     def setUpClass(cls):
@@ -45,6 +46,11 @@ class TestReporting(test_consumption.ConsumptionCase):
 
     @classmethod
     def finish_issue(cls, picking):
+        currency = cls.env.ref('base.INR')
+        currency.active = True
+        cls.a.write(dict(currency_id=currency.id, name='Test Construction Company'))
+        cls.project.name = 'Commercial Building Project'
+        cls.site.name = 'Site A'
         cls.site.write(dict(return_picking_type_id=cls.warehouse.int_type_id.id,
                             return_location_id=cls.warehouse.lot_stock_id.id,
                             reconciliation_manager_id=cls.controller.id))
@@ -73,6 +79,7 @@ class TestReporting(test_consumption.ConsumptionCase):
 
     def test_workflow(self):
         w = self.wizard()
+        self.assertEqual(w.currency_id.name, 'INR')
         self.assertEqual(self.physical(), 1250)
         self.assertEqual(w._rows('issue')[0]['completed'], 1200)
         doc = self.review(1050, 30, extra=True)
@@ -198,7 +205,7 @@ class TestReporting(test_consumption.ConsumptionCase):
         form.project_id = self.project
         form.site_id = self.site
         form.task_id = self.task
-        form.site_id = False
+        form.site_id = self.env['gt.smc.site']
         self.assertFalse(form.task_id)
         form.product_id = self.product
         form.category_id = self.product.categ_id

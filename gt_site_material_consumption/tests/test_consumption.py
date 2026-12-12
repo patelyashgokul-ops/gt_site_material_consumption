@@ -16,10 +16,15 @@ C = fields.Command.create
 
 class ConsumptionCase(SmcCase):
     rate = 2.35
+    inventory_unit = None
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        if cls.inventory_unit:
+            cls.unit = cls.env['uom.uom'].create({'name': cls.inventory_unit, 'rounding': 1})
+            cls.product = cls.env['product.product'].create(dict(name='Cement', type='consu',
+                                                                  is_storable=True, uom_id=cls.unit.id))
         cls.storekeeper.write({'group_ids': [fields.Command.link(cls.env.ref('stock.group_stock_user').id)]})
         cls.dest = cls.env['stock.location'].create(dict(name='Installed', usage='inventory', company_id=cls.a.id))
         cls.site.write(dict(consumption_picking_type_id=cls.warehouse.int_type_id.id, consumption_tolerance=5,
