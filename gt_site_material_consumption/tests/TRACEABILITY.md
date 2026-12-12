@@ -1,45 +1,43 @@
-# Acceptance criteria status after Phase 2
+# AC-01 to AC-35 after Phase 3
 
-The original Phase 1 catalog was explicitly provisional. It is preserved in [PHASE1_TRACEABILITY.md](PHASE1_TRACEABILITY.md). The explicit AC meanings supplied in Prompt 2 take precedence here. Unknown full criterion wording is not invented. No whole-application criterion is marked PASS based only on its issue portion.
+This matrix uses the criterion wording supplied through Phase 3. See [Phase 1](PHASE1_TRACEABILITY.md), [Phase 2](PHASE2_TRACEABILITY.md) and the [Phase 3 test map](PHASE3_TRACEABILITY.md). Unspecified criteria retain provisional status. A complete current workflow does not establish application release readiness.
 
-All statuses below are scope statuses; executed test outcomes and unresolved checks are in `.test/phase2_report.md`. The 88 Phase 2 checks are mapped in [PHASE2_TRACEABILITY.md](PHASE2_TRACEABILITY.md).
+| Criterion | Requirement | Status | Evidence and remaining scope |
+|---|---|---|
+| AC-01 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
+| AC-02 | Company-specific site configuration | PARTIAL | T02–06. Future return and reconciliation configuration remains open. |
+| AC-03 | Project and task consistency | PARTIAL | T11, T22, T52 and T88. Later workflows remain open. |
+| AC-04 | Dedicated internal site source | PARTIAL | Phase 1 hierarchy checks and T02–06. Later site flows remain open. |
+| AC-05 | Compatible product UoM | PASS | Phase 1/2 regressions plus T13, T18 and T64. |
+| AC-06 | Positive valid material quantities | PARTIAL | T14–18 and allocation tests. Phase 3 rejects subprecision requests. Other workflow scopes remain open. |
+| AC-07 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
+| AC-08 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
+| AC-09 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
+| AC-10 | Standard stock issue creation | PASS | T99 and scenario A. |
+| AC-11 | Partial issue handling | PASS | T99 native partial validations and backorders. |
+| AC-12 | Completed quantities only | PASS | T60–66, T97, T99. Native done moves drive gross quantities. |
+| AC-13 | Duplicate issue transfer prevention | PASS | Phase 2 issue concurrency evidence and T99. |
+| AC-14 | Consumption submission | PASS | T09–28, T38, T50–59 and backend form save/submit. |
+| AC-15 | Installed quantity recording | PASS | T19, T21, T60–64 and scenario A. |
+| AC-16 | Separate wastage recording | PASS | T20–21, T61, T65, T67 and posted register. |
+| AC-17 | Wastage reason mandatory | PASS | T07–08, T23–24. Archived reason history and OTHER. |
+| AC-18 | Consumption tolerance calculation | PASS | T29–34, T40–44 and scenarios C–E. |
+| AC-19 | Excess approval enforcement | PASS | T25, T32–39, T49. Independent manager required. |
+| AC-20 | Insufficient stock prevention | PASS | T49–59, T66–72. Stock checks cover native reservations and concurrent addon postings. |
+| AC-21 | Standard stock consumption processing | PASS | T60–72. Real picking and stock.move scrap API on the installed Community build. |
+| AC-22 | Lot and serial validation | PASS | T53–59, scenario H and Phase 2 existing-lot tests. |
+| AC-23 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
+| AC-24 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
+| AC-25 | Quantity variance accuracy | PARTIAL | T29–48. Current consumption covered. Net corrections and final reports remain open. |
+| AC-26 | Budget-rate cost calculation | PARTIAL | T85–87 and currency metadata. Full cost variance reporting is deferred. |
+| AC-27 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
+| AC-28 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
+| AC-29 | Duplicate and concurrency protection | PARTIAL | T49, T70–72 plus prior races. Future correction and return paths remain open. |
+| AC-30 | Approval and audit history | PARTIAL | T45–48, T92–94. Pending later workflows. |
+| AC-31 | ACL, RPC and ORM security | PARTIAL | T73–91. Remaining application roles and later workflows need final security regression. |
+| AC-32 | Multi-company isolation | PARTIAL | T06, T88–91 and prior suite. Future workflows remain open. |
+| AC-33 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
+| AC-34 | Upgrade and regression safety | PARTIAL | T01, T98–100, Phase 1 plan and Phase 2 issue preservation. Final upgrade coverage deferred. |
+| AC-35 | Full criterion wording pending | FUTURE PHASE | Retain previous provisional evidence. Returns, corrections, reconciliation, final reports and delivery remain deferred. |
 
-| Criterion | Supplied requirement / scope | Status | Evidence / outstanding scope |
-|---|---|---|---|
-| AC-01 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-02 | Company-specific site configuration | PARTIAL | Phase 1/2 evidence: test_full_multicompany_issue_isolation; test_wrong_operation_and_unsafe_subtree. Full application and later-phase portions remain pending. |
-| AC-03 | Project and task consistency | PARTIAL | Phase 1/2 evidence: test_invalid_line_contracts; Phase 1 project/task tests. Full application and later-phase portions remain pending. |
-| AC-04 | Dedicated internal site location | PARTIAL | Phase 1/2 evidence: Phase 1 location tests; test_wrong_operation_and_unsafe_subtree. Full application and later-phase portions remain pending. |
-| AC-05 | Compatible product UoM | PARTIAL | Phase 1/2 evidence: test_invalid_line_contracts; test_quantity_normalization. Full application and later-phase portions remain pending. |
-| AC-06 | Positive finite material quantities | PARTIAL | Phase 1/2 evidence: test_invalid_line_contracts. Full application and later-phase portions remain pending. |
-| AC-07 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-08 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-09 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-10 | Standard stock issue creation | PARTIAL | Phase 1/2 evidence: test_full_issue_and_physical_stock. Full application and later-phase portions remain pending. |
-| AC-11 | Partial issue handling | PARTIAL | Phase 1/2 evidence: test_partial_native_wizard_and_backorder; test_multiple_backorders_and_audit. Full application and later-phase portions remain pending. |
-| AC-12 | Only completed quantities counted | PARTIAL | Phase 1/2 evidence: test_full_issue_and_physical_stock; test_partial_native_wizard_and_backorder. Full application and later-phase portions remain pending. |
-| AC-13 | Duplicate transfer prevention | PARTIAL | Phase 1/2 evidence: test_idempotent_transfer_and_cancelled_original; issue_concurrency_checks.py. Full application and later-phase portions remain pending. |
-| AC-14 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-15 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-16 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-17 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-18 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-19 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-20 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-21 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-22 | Lot and serial validation for issues | PARTIAL | Phase 1/2 evidence: test_lot_issue_native; test_serial_issue_native; test_invalid_lot_and_duplicate_serial. Full application and later-phase portions remain pending. |
-| AC-23 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-24 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-25 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-26 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-27 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-28 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-29 | Concurrent and duplicate protection | PARTIAL | Phase 1/2 evidence: issue_concurrency_checks.py; Phase 1 concurrent approvals/revisions. Full application and later-phase portions remain pending. |
-| AC-30 | Approval and audit history | PARTIAL | Phase 1/2 evidence: test_multiple_backorders_and_audit; phase2_upgrade_checks.py. Full application and later-phase portions remain pending. |
-| AC-31 | ACL, RPC and ORM security | PARTIAL | Phase 1/2 evidence: test_review_permissions_and_reduction; test_inventory_identity_rpc_and_copy. Full application and later-phase portions remain pending. |
-| AC-32 | Multi-company isolation | PARTIAL | Phase 1/2 evidence: test_full_multicompany_issue_isolation; Phase 1 isolation tests. Full application and later-phase portions remain pending. |
-| AC-33 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-| AC-34 | Upgrade and regression safety | PARTIAL | Phase 1/2 evidence: Phase 1 regression suite; phase2_upgrade_checks.py. Full application and later-phase portions remain pending. |
-| AC-35 | Full criterion wording not supplied in Prompt 2 | FUTURE PHASE | Retain Phase 1 evidence where applicable; consumption, wastage, returns, reconciliation, variance and final delivery remain outside Phase 2. |
-
-Visual rendering: NOT TESTED; backend UI-contract verification is the authorized verification method. No Computer Use performed.
+Backend verification uses Odoo role-specific views, ORM Form, native inventory and HTTP routes. Visual CSS and responsive rendering are NOT TESTED.
