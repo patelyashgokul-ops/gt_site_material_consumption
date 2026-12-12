@@ -127,8 +127,10 @@ class TestPhase4(test_consumption.ConsumptionCase):
             with self.subTest(kw=kw), self.assertRaises((UserError, ValueError)), self.env.cr.savepoint():
                 self.request(**kw)
         doc = self.request(120)
-        with self.assertRaises((UserError, IntegrityError)), self.env.cr.savepoint():
-            doc.line_ids.copy(dict(return_id=doc.id))
+        with self.assertRaises(IntegrityError), self.env.cr.savepoint():
+            self.env['gt.smc.return.line'].with_user(self.engineer).create(dict(
+                return_id=doc.id, product_id=self.product.id, product_uom_id=self.unit.id, requested_qty=1,
+                return_reason='Repeated material'))
         for vals in (dict(state='approved'), dict(requested_by=self.manager.id)):
             with self.assertRaises(UserError):
                 doc.write(vals)
@@ -319,6 +321,10 @@ class TestPhase4(test_consumption.ConsumptionCase):
         other.action_generate()
         row = other.line_ids
         self.assertEqual((row.discrepancy_qty, row.explained_external_net_qty, row.residual_discrepancy_qty), (-5, -5, 0))
+        self.assertTrue(row.recount_required)
+        with self.assertRaises(UserError):
+            other.with_user(self.manager).action_reconcile()
+        row.write(dict(count_recorded=True, counted_qty=155, investigation_notes='Verified recount'))
         other.with_user(self.manager).action_reconcile()
         self.assertEqual(rec.line_ids.count_discrepancy_qty, -5)
         with self.assertRaises(UserError):
@@ -394,6 +400,11 @@ class TestPhase4(test_consumption.ConsumptionCase):
                 fn()
         audit = self.env['gt.smc.audit'].search([('return_id', '=', doc.id)])
         self.assertEqual(set(audit.mapped('event_type')), {'return_submitted', 'return_approved'})
+        decision = audit.filtered(lambda event: event.event_type == 'return_approved')
+        self.assertEqual((decision.previous_state, decision.new_state, decision.user_id, decision.site_id),
+                         ('submitted', 'approved', self.manager, self.site))
+        self.assertEqual(decision.quantity_details[str(doc.line_ids.id)], 100)
+        self.assertTrue(decision.event_datetime)
         with self.assertRaises(AccessError):
             audit.write(dict(reason='replace'))
         rec = self.reconcile()

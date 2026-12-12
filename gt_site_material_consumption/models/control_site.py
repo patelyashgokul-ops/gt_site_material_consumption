@@ -16,7 +16,9 @@ class ControlSite(models.Model):
         domain="[('company_id','=',company_id),('usage','=','internal'),('id','!=',location_id),('warehouse_id','=',warehouse_id)]")
     allow_partial_returns = fields.Boolean(default=True)
     require_return_evidence = fields.Boolean()
-    require_reversal_evidence = fields.Boolean(default=True)
+    require_reversal_evidence = fields.Boolean(default=True, readonly=True)
+    _reversal_proof = models.Constraint('CHECK(require_reversal_evidence IS TRUE)',
+                                         'All material reversals require evidence.')
     reconciliation_manager_id = fields.Many2one('res.users', string='Assigned material controller', ondelete='restrict',
         domain="[('company_ids','in',[company_id]), ('share','=',False)]")
     reconciliation_notes = fields.Text()

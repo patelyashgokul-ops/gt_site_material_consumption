@@ -299,7 +299,9 @@ class Reconciliation(models.Model):
         return opening, lines, members, stock, reviews, corrections, plan, fingerprint
 
     def _stale(self):
-        return self.fingerprint != self._basis()[-1]
+        return self.fingerprint != self._basis()[-1] or bool(self.sudo().search_count([
+            ('site_id', '=', self.site_id.id), ('id', '>', self.id),
+            ('state', 'in', ['reconciled', 'exceptions'])], limit=1))
 
     def _compute_stale(self):
         for doc in self:
@@ -311,6 +313,11 @@ class Reconciliation(models.Model):
         missing = (not opening and self.site_id.opening_required) or any(
             members.get(key) != value for key, value in before.items())
         totals = defaultdict(lambda: defaultdict(float))
+        last = self.search([('site_id', '=', self.site_id.id), ('id', '<', self.id),
+                            ('state', 'in', ['reconciled', 'exceptions'])], order='id desc', limit=1)
+        for row in last.line_ids:
+            if row.count_discrepancy_qty or row.recount_required and not row.count_recorded:
+                totals[row.product_id.id]['recount_required'] = True
         for line in opening.line_ids:
             totals[line.product_id.id]['opening_qty'] += line.opening_qty
         for p, lot, pkg, owner, qty, reserved in stock:
@@ -336,6 +343,7 @@ class Reconciliation(models.Model):
             if missing and not opening:
                 # Pre-adoption movements may belong to a forthcoming baseline.
                 # Do not schedule reviews that would outlive the cutoff.
+                row['unresolved_count'] += 1
                 continue
             if not review:
                 new.append(ml)
@@ -377,7 +385,7 @@ class Reconciliation(models.Model):
                 budget_unit_rate=rate, estimated_discrepancy_value=self.company_id.currency_id.round(diff * rate)))
         return values, dict(opening_id=opening.id, fingerprint=fingerprint, members=members, explanation_refs=refs,
                             missing_baseline=missing, discrepancy_count=sum(bool(r['discrepancy_qty']) for r in values),
-                            unclassified_movement_count=sum(r['unresolved_count'] for r in values))
+                            unclassified_movement_count=sum(r.get('unresolved_count', 0) for r in values))
 
     def action_generate(self):
         self.ensure_one()
@@ -389,8 +397,10 @@ class Reconciliation(models.Model):
                 old = previous.get(v['product_id'])
                 if old:
                     v['investigation_notes'] = old.investigation_notes
-                    if old.count_recorded:
+                    if old.count_recorded and old.physical_on_hand_qty == v['physical_on_hand_qty']:
                         v.update(count_recorded=True, counted_qty=old.counted_qty)
+                    elif old.count_recorded or old.recount_required:
+                        v.update(recount_required=True)
             if self.line_ids:
                 super(Snapshot, self.line_ids.sudo()).unlink()
             if values:
@@ -424,7 +434,8 @@ class Reconciliation(models.Model):
                     return decision(self, 'close_exceptions')
                 reason_required(self, reason)
             elif self.missing_baseline or self.unclassified_movement_count or any(
-                    l.residual_discrepancy_qty or l.coverage_difference or l.count_discrepancy_qty for l in self.line_ids):
+                    l.residual_discrepancy_qty or l.coverage_difference or l.count_discrepancy_qty
+                    or l.recount_required and not l.count_recorded for l in self.line_ids):
                 raise UserError(_('Resolve the opening basis, external movements and remaining differences first.'))
             self._change('exceptions' if exceptions else 'reconciled',
                          'reconciliation_exceptions' if exceptions else 'reconciliation_completed', reason,
@@ -499,6 +510,7 @@ class ReconciliationLine(models.Model):
     budget_unit_rate = fields.Float(digits=0, groups=FINANCE, readonly=True, aggregator=False)
     estimated_discrepancy_value = fields.Monetary(groups=FINANCE, readonly=True, aggregator=False)
     investigation_notes = fields.Text()
+    recount_required = fields.Boolean(readonly=True)
     count_recorded = fields.Boolean()
     counted_qty = measure()
     count_discrepancy_qty = measure(compute='_count_difference', store=True)
@@ -514,6 +526,8 @@ class ReconciliationLine(models.Model):
             raise AccessError(_('Only record investigation notes or independent counts.'))
         with self.env.cr.savepoint():
             self.reconciliation_id._check(('review',), REVIEW)
+            if 'count_recorded' in vals and not vals['count_recorded'] and any(self.mapped('count_recorded')):
+                raise UserError(_('Record a verified recount instead of discarding a stock observation.'))
             result = super(Snapshot, self).write(vals)
             for line in self:
                 if line.counted_qty < 0 or not isfinite(line.counted_qty):
