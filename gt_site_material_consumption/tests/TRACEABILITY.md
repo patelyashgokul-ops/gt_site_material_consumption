@@ -1,6 +1,6 @@
 # AC-01 to AC-35 after Phase 4
 
-This matrix uses the criterion wording supplied through Phase 4. See [Phase 1](PHASE1_TRACEABILITY.md), [Phase 2](PHASE2_TRACEABILITY.md) [Phase 3](PHASE3_TRACEABILITY.md) and [Phase 4](PHASE4_TRACEABILITY.md). Unprefixed T references belong to Phase 3. PASS covers the current stated scope. Unspecified criteria retain provisional status. A complete current workflow does not establish application release readiness.
+This matrix uses the criterion wording supplied through Phase 4. See [Phase 1](PHASE1_TRACEABILITY.md), [Phase 2](PHASE2_TRACEABILITY.md), [Phase 3](PHASE3_TRACEABILITY.md) and [Phase 4](PHASE4_TRACEABILITY.md). Unprefixed T references belong to Phase 3. PASS covers the current stated scope. Unspecified criteria retain provisional status. A complete current workflow does not establish application release readiness.
 
 | Criterion | Requirement | Status | Evidence and remaining scope |
 |---|---|---|
