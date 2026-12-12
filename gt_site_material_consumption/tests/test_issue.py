@@ -119,6 +119,8 @@ class TestMaterialIssue(SmcCase):
         self.assertEqual(issue.state, 'partially_issued')
         self.assertEqual(issue.line_ids.cancelled_qty, 300)
         self.assertEqual(issue.line_ids.remaining_qty, 0)
+        with self.assertRaises(AccessError):
+            issue.with_user(self.supervisor).action_close_partial('Unauthorized closure')
         issue.with_user(self.approver).action_close_partial('Remaining material no longer required')
         self.assertEqual(issue.state, 'closed_partial')
         self.assertEqual(issue.line_ids.issued_qty, 700)
@@ -193,6 +195,7 @@ class TestMaterialIssue(SmcCase):
         self.receive(24)
         issue = self.authorized(2, product_uom_id=self.dozen.id)
         self.assertEqual(issue.line_ids.normalized_approved_qty, 24)
+        self.assertAlmostEqual(issue.line_ids.planned_qty_snapshot, 2 / 12)
         self.complete(self.transfer(issue))
         self.assertEqual(issue.line_ids.issued_qty, 2)
         self.assertEqual(issue.line_ids.normalized_issued_qty, 24)
@@ -378,6 +381,9 @@ class TestMaterialIssue(SmcCase):
                 'product_uom_id': self.unit.id, 'requested_qty': 10})]})
         with self.assertRaises(UserError):
             issue.action_submit()
+        with self.assertRaises((IntegrityError, UserError, ValidationError)), self.env.cr.savepoint():
+            self.env['gt.smc.issue'].with_user(self.engineer).create({'site_id': self.site.id,
+                'company_id': self.a.id, 'plan_id': False})
 
     def test_invalid_inventory_details(self):
         self.receive(10)
@@ -561,3 +567,26 @@ class TestMaterialIssue(SmcCase):
         self.assertEqual(sum(d['quantity'] for d in data), 5)
         self.assertEqual(sum(d['reserved_quantity'] for d in data), 0)
         self.assertEqual(sum(d['available_quantity'] for d in data), 5)
+
+    def test_closed_site_and_consignment(self):
+        issue = self.authorized(10)
+        owner = self.env['res.partner'].create({'name': 'SMC Stock Owner'})
+        receipt = self.env['stock.picking'].create({'picking_type_id': self.warehouse.in_type_id.id,
+            'owner_id': owner.id, 'location_id': self.env.ref('stock.stock_location_suppliers').id,
+            'location_dest_id': self.warehouse.lot_stock_id.id,
+            'move_ids': [fields.Command.create({'product_id': self.product.id, 'uom_id': self.unit.id,
+                'product_uom_qty': 10, 'location_id': self.env.ref('stock.stock_location_suppliers').id,
+                'location_dest_id': self.warehouse.lot_stock_id.id})]})
+        receipt.action_confirm()
+        receipt.move_ids.quantity = 10
+        receipt.move_ids.picked = True
+        receipt.button_validate()
+        self.assertEqual(issue.line_ids.available_qty, 0)
+        with self.assertRaises(UserError):
+            self.transfer(issue)
+        self.assertFalse(issue.sudo().picking_ids)
+        issue.with_user(self.approver).action_cancel('No eligible company-owned stock')
+        self.site.action_close()
+        with self.assertRaises(UserError):
+            self.env['gt.smc.issue'].with_user(self.engineer).create({'site_id': self.site.id,
+                'company_id': self.a.id, 'plan_id': issue.plan_id.id})

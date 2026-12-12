@@ -75,8 +75,12 @@ class Picking(models.Model):
     def _action_done(self):
         with self.env.cr.savepoint(), native_scope():
             issues = self.mapped('gt_smc_issue_id')
+            pending = self.filtered(lambda p: p.gt_smc_issue_id and p.state not in ('done', 'cancel'))
+            old_states = {issue.id: issue.state for issue in issues}
             result = super()._action_done()
             issues._sync_fulfillment()
+            for picking in pending.filtered(lambda p: p.state == 'done'):
+                picking.gt_smc_issue_id._event('transfer_delivered', old_states[picking.gt_smc_issue_id.id], picking=picking)
             return result
 
     def action_cancel(self):

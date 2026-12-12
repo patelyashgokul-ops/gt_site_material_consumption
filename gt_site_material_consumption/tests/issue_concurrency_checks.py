@@ -93,6 +93,10 @@ with registry.cursor() as cr:
     assert len(issue.picking_ids) == 1
     physical = sum(local['stock.quant'].search([('product_id', '=', product_id), ('location_id', '=', location_id)]).mapped('quantity'))
     assert physical == 500
-    results.update({'issue_id': issue_id, 'original_transfers': len(issue.picking_ids), 'gross_issued': issue.line_ids.issued_qty, 'site_stock': physical})
+    audit = local['gt.smc.audit'].search([('issue_id', '=', issue_id)])
+    assert len(audit.filtered(lambda a: a.event_type == 'transfer_created')) == 1
+    assert len(audit.filtered(lambda a: a.event_type == 'transfer_delivered')) == 1
+    results.update({'issue_id': issue_id, 'original_transfers': len(issue.picking_ids), 'gross_issued': issue.line_ids.issued_qty, 'site_stock': physical,
+                    'original_creation_events': 1, 'delivery_events': 1})
 (Path.cwd()/'.test/issue_concurrency_results.json').write_text(json.dumps(results, indent=2))
 print(json.dumps(results, indent=2))

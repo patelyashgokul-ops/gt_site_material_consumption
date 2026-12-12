@@ -29,6 +29,7 @@ class IssueLine(models.Model):
     cancelled_qty = fields.Float(compute='_compute_quantities')
     normalized_issued_qty = fields.Float(compute='_compute_quantities')
     planned_qty_snapshot = fields.Float(readonly=True, copy=False)
+    planned_qty = fields.Float(compute='_compute_comparisons', string='Planned Quantity')
     is_unplanned = fields.Boolean(default=False)
     unplanned_reason = fields.Text()
     stock_move_ids = fields.One2many('stock.move', 'gt_smc_issue_line_id', readonly=True)
@@ -88,7 +89,8 @@ class IssueLine(models.Model):
             line.available_qty = base._compute_quantity(max(0, eligible), unit, round=False)
             line.cumulative_gross_qty = base._compute_quantity(gross.get(key, 0), unit, round=False)
             line.outstanding_approved_qty = base._compute_quantity(outstanding.get(key, 0), unit, round=False)
-            planned = line.planned_qty_snapshot if line.issue_id.approved_at else (line.plan_line_id.normalized_qty if line.plan_line_id else 0)
+            planned = unit._compute_quantity(line.planned_qty_snapshot, base, round=False) if line.issue_id.approved_at else (line.plan_line_id.normalized_qty if line.plan_line_id else 0)
+            line.planned_qty = base._compute_quantity(planned, unit, round=False)
             proposed = line.normalized_requested_qty if not line.issue_id.approved_at else 0
             line.over_plan_qty = base._compute_quantity(max(0, gross.get(key, 0) + outstanding.get(key, 0) + proposed - planned), unit, round=False)
 
@@ -133,7 +135,7 @@ class IssueLine(models.Model):
 
     @api.model
     def _protected(self):
-        return {'company_id', 'site_id', 'project_id', 'plan_id', 'normalized_uom_id', 'normalized_requested_qty', 'normalized_approved_qty', 'reserved_qty', 'issued_qty', 'remaining_qty', 'cancelled_qty', 'normalized_issued_qty', 'planned_qty_snapshot', 'stock_move_ids', 'available_qty', 'cumulative_gross_qty', 'outstanding_approved_qty', 'over_plan_qty'}
+        return {'company_id', 'site_id', 'project_id', 'plan_id', 'normalized_uom_id', 'normalized_requested_qty', 'normalized_approved_qty', 'reserved_qty', 'issued_qty', 'remaining_qty', 'cancelled_qty', 'normalized_issued_qty', 'planned_qty_snapshot', 'planned_qty', 'stock_move_ids', 'available_qty', 'cumulative_gross_qty', 'outstanding_approved_qty', 'over_plan_qty'}
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -166,7 +168,8 @@ class IssueLine(models.Model):
 
     def _snapshot(self):
         for line in self:
-            super(IssueLine, line).write({'planned_qty_snapshot': line.plan_line_id.normalized_qty if line.plan_line_id else 0})
+            planned = line.plan_line_id.normalized_qty if line.plan_line_id else 0
+            super(IssueLine, line).write({'planned_qty_snapshot': line.normalized_uom_id._compute_quantity(planned, line.product_uom_id, round=False)})
 
     def unlink(self):
         self.issue_id._editable()

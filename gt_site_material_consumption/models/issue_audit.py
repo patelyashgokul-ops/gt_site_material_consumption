@@ -11,10 +11,10 @@ class IssueAudit(models.Model):
     event_type = fields.Selection(selection_add=[(s, s.replace('_', ' ').title()) for s in (
         'issue_submitted', 'issue_approved', 'issue_rejected', 'issue_draft', 'unplanned_approved',
         'transfer_created', 'transfer_linked', 'transfer_completed', 'transfer_partial', 'transfer_progress',
-        'backorder_created', 'transfer_cancelled', 'issue_cancelled', 'issue_closed_partial')],
+        'backorder_created', 'transfer_cancelled', 'issue_cancelled', 'issue_closed_partial', 'transfer_delivered')],
         ondelete={s: 'cascade' for s in ('issue_submitted', 'issue_approved', 'issue_rejected', 'issue_draft', 'unplanned_approved',
         'transfer_created', 'transfer_linked', 'transfer_completed', 'transfer_partial', 'transfer_progress',
-        'backorder_created', 'transfer_cancelled', 'issue_cancelled', 'issue_closed_partial')})
+        'backorder_created', 'transfer_cancelled', 'issue_cancelled', 'issue_closed_partial', 'transfer_delivered')})
 
     @api.model
     def _log_issue(self, issue, event, old, reason=None, picking=None):
