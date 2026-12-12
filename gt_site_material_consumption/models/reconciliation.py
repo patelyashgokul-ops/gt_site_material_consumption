@@ -307,13 +307,13 @@ class Reconciliation(models.Model):
         for doc in self:
             doc.stale = bool(doc.fingerprint and doc._stale())
 
-    def _calculate(self):
+    def _calculate(self, preview=False):
         opening, lines, members, stock, reviews, corrections, plan, fingerprint = self._basis()
         before = opening.members or {}
         missing = (not opening and self.site_id.opening_required) or any(
             members.get(key) != value for key, value in before.items())
         totals = defaultdict(lambda: defaultdict(float))
-        last = self.search([('site_id', '=', self.site_id.id), ('id', '<', self.id),
+        last = self.search([('site_id', '=', self.site_id.id), *([] if preview else [('id', '<', self.id)]),
                             ('state', 'in', ['reconciled', 'exceptions'])], order='id desc', limit=1)
         for row in last.line_ids:
             if row.count_discrepancy_qty or row.recount_required and not row.count_recorded:
@@ -354,11 +354,11 @@ class Reconciliation(models.Model):
                 refs[str(ml.id)] = [review.id, amendment.id if amendment else False]
             else:
                 row['unresolved_count'] += 1
-        if new:
+        if new and not preview:
             self.env['gt.smc.movement.review']._discover(self.site_id, new, members)
             fingerprint = self._basis()[-1]
         rates = defaultdict(set)
-        for line in plan.sudo().line_ids:
+        for line in (() if preview and not any(self.env.user.has_group(g) for g in FINANCE.split(',')) else plan.sudo().line_ids):
             rates[line.product_id.id].add(line.normalized_budget_rate)
         values = []
         for product in self.env['product.product'].browse(sorted(totals)):
