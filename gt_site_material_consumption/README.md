@@ -341,8 +341,9 @@ For Period Activity, set both inclusive local dates and select Consumption
 History, Wastage Analysis, Material Issues, Material Returns or the combined
 statement. Movement completion determines inclusion. The optional observation
 filter groups consumption and related reversals by the original business day.
-Transfer dates still follow completion. The transfer list shows the latest
-included completion per document line. Demand and outstanding quantities
+Transfer dates still follow completion. The current transfer list shows the
+latest completion per document line. Period rows split each completion so a
+backorder can appear in its own month. Demand and outstanding quantities
 describe the current position only. No monthly budget or historical live
 stock is inferred. Select Current Position and a reviewed reconciliation for
 an earlier frozen statement. Without a selection the latest reviewed snapshot
@@ -354,10 +355,17 @@ native graph and pivot to count rows by site or stage, or select a single
 product before aggregating quantities. Compare monetary values only within
 one company and one report run. Export through the list Action menu if
 granted Odoo export rights. Include currency, unit, scope and cost basis
-columns. Treat unavailable amounts as unknown. Print PDF supports the site
+columns. Use direct columns for financial exports. Missing rates leave blank
+amount cells. Treat unavailable amounts as unknown. Print PDF supports the site
 summary, comparison, waste, combined transfers, reconciliation and financial
 variance statements. Check the Odoo report engine and report URL if logos,
 fonts or page numbers fail to load.
+
+Explore trends opens native charts. Workload groups open documents by stage.
+The monthly activity chart counts document lines and reversal events. The
+return chart counts completed moves, including separate backorders. Financial
+users can compare signed usage variance by project. Select the active-site
+button for current review and closure information across all materials.
 
 Interpreting results
 --------------------

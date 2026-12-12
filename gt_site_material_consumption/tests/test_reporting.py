@@ -12,6 +12,7 @@ from time import perf_counter
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import Form, tagged
+from odoo.tests.common import HttpCase
 from odoo.addons.web.controllers import export
 
 from .common import PREFIX
@@ -252,7 +253,13 @@ class TestReporting(test_consumption.ConsumptionCase):
             w._rows('stock')
 
     def test_pdfs(self):
-        self.post(self.review(500, 30))
+        doc = self.review(1050, 30, extra=True)
+        doc.with_user(self.manager).action_approve_excess()
+        source = self.post(doc)
+        self.authorize(self.correction(source, 10)).action_post()
+        ret = self.approve_return(20)
+        ret.action_create_transfer()
+        self.complete(ret.picking_ids)
         self.reconcile().with_user(self.manager).action_reconcile()
         w = self.wizard()
         for kind in PDF_COLUMNS:
@@ -263,14 +270,23 @@ class TestReporting(test_consumption.ConsumptionCase):
                 html = engine._render_qweb_html(action['report_name'], w.ids)[0]
                 self.assertIn(self.product.name.encode(), html)
                 self.assertEqual(b'Operational budget-rate' in html, kind == 'finance')
+                if kind == 'finance':
+                    self.assertIn(b'28,000', html)
+                    self.assertIn(b'428,000', html)
+                if kind == 'snapshot':
+                    self.assertIn(b'160', html)
                 if os.getenv('SMC_PDF_EVIDENCE') == '1':
-                    start = perf_counter()
-                    pdf, fmt = engine.with_context(force_report_rendering=True)._render_qweb_pdf(
-                        action['report_name'], w.ids)
-                    self.assertEqual(fmt, 'pdf')
-                    self.assertTrue(pdf.startswith(b'%PDF'))
-                    (Path(__file__).resolve().parents[1] / '.test' / (kind + '.pdf')).write_bytes(pdf)
-                    _logger.info('Statement %s generated in %.3fs', kind, perf_counter() - start)
+                    self.render_pdf(w, kind)
+
+    def render_pdf(self, wizard, kind):
+        self.env['ir.config_parameter'].set_str('report.url', HttpCase.base_url())
+        start = perf_counter()
+        engine = wizard.env['ir.actions.report'].with_context(force_report_rendering=True)
+        pdf, fmt = engine._render_qweb_pdf(PREFIX + 'statement', wizard.ids)
+        self.assertEqual(fmt, 'pdf')
+        self.assertTrue(pdf.startswith(b'%PDF'))
+        (Path(__file__).resolve().parents[1] / '.test' / (kind + '.pdf')).write_bytes(pdf)
+        _logger.info('Statement %s generated in %.3fs', kind, perf_counter() - start)
 
     def test_analysis_scale(self):
         units = [self.unit, self.env.ref('uom.product_uom_kgm'), self.env.ref('uom.product_uom_meter')]
@@ -300,6 +316,8 @@ class TestReporting(test_consumption.ConsumptionCase):
         zero = report.search(action['domain'] + [('product_id', '=', products[0].id)])
         self.assertEqual((zero.basis, zero.budget), ('available', 0))
         measure('stock', lambda: w._rows('stock'))
+        if os.getenv('SMC_PDF_EVIDENCE') == '1':
+            self.render_pdf(w, 'multipage')
         w.product_id = products[0]
         self.assertEqual(measure('filter', lambda: w.material_rows), 1)
 
