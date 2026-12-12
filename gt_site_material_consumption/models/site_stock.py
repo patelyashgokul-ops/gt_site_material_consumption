@@ -1,4 +1,4 @@
-from odoo import fields, models
+from odoo import api, fields, models
 
 
 class SiteStock(models.Model):
@@ -25,6 +25,11 @@ class SiteStock(models.Model):
     quantity = fields.Float(digits=0, min_display_digits='Product Unit', readonly=True)
     reserved_quantity = fields.Float(digits=0, min_display_digits='Product Unit', readonly=True)
     available_quantity = fields.Float(digits=0, min_display_digits='Product Unit', readonly=True)
+
+    @api.depends('lot_name', 'product_id', 'available_quantity')
+    def _compute_display_name(self):
+        for row in self:
+            row.display_name = '%s · %s · %s' % (row.product_id.display_name, row.lot_name or '-', row.available_quantity)
 
     def init(self):
         self.env.cr.execute('''CREATE OR REPLACE VIEW gt_smc_site_stock AS

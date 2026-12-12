@@ -1,0 +1,222 @@
+<odoo>
+<record id="site_consumption_form" model="ir.ui.view">
+<field name="name">gt.smc.site.consumption.form</field><field name="model">gt.smc.site</field>
+<field name="inherit_id" ref="view_site_form"/><field name="arch" type="xml">
+<xpath expr="//notebook" position="inside"><page string="Consumption" groups="gt_site_material_consumption.group_admin">
+<group><group><field name="native_scrap_location_id" invisible="1"/>
+<field name="consumption_picking_type_id"/>
+<field name="consumption_location_id"/>
+<field name="wastage_location_id"/></group>
+<group><field name="require_wastage_evidence"/>
+<field name="require_excess_evidence"/>
+<field name="consumption_approval_notes"/></group></group>
+</page></xpath></field></record>
+<record id="view_consumption_list" model="ir.ui.view">
+<field name="name">gt.smc.consumption.list</field><field name="model">gt.smc.consumption</field>
+<field name="arch" type="xml"><list decoration-muted="state == 'cancelled'">
+<field name="name"/>
+<field name="consumption_date"/>
+<field name="site_id"/>
+<field name="project_id"/>
+<field name="requested_by"/>
+<field name="reviewed_by"/>
+<field name="excess_approved_by"/>
+<field name="has_excess_consumption"/>
+<field name="has_unplanned_consumption"/>
+<field name="posting_datetime"/>
+<field name="company_id"/>
+<field name="state" widget="badge"/></list></field></record>
+<record id="view_consumption_form" model="ir.ui.view">
+<field name="name">gt.smc.consumption.form</field><field name="model">gt.smc.consumption</field>
+<field name="arch" type="xml"><form>
+<header>
+<button name="action_submit" type="object" string="Submit" invisible="state != 'draft'" groups="gt_site_material_consumption.group_engineer,gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_manager"/>
+<button name="action_review" type="object" string="Supervisor Review" invisible="state != 'submitted'" groups="gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_manager"/>
+<button name="action_approve_excess" type="object" string="Approve Excess" invisible="state != 'pending_manager'" groups="gt_site_material_consumption.group_manager"/>
+<button name="action_reject" type="object" string="Reject" invisible="state not in ('submitted','pending_manager')" groups="gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_manager"/>
+<button name="action_reauthorize" type="object" string="Return for Reauthorization" invisible="state != 'approved'" groups="gt_site_material_consumption.group_manager"/>
+<button name="action_reset_draft" type="object" string="Return to Draft" invisible="state != 'rejected'" groups="gt_site_material_consumption.group_engineer,gt_site_material_consumption.group_supervisor,gt_site_material_consumption.group_manager"/>
+<button name="action_post" type="object" string="Post Consumption" invisible="state != 'approved'" groups="gt_site_material_consumption.group_storekeeper,gt_site_material_consumption.group_manager"/>
+<button name="action_cancel" type="object" string="Cancel" invisible="state in ('posted','cancelled')" groups="gt_site_material_consumption.group_manager"/>
+<field name="state" widget="statusbar" statusbar_visible="draft,submitted,pending_manager,approved,posted"/></header>
+<sheet>
+<div class="oe_button_box" name="button_box" invisible="not id">
+<button type="object" name="action_plan" class="oe_stat_button" icon="fa-list" string="Material Plan" />
+<button type="object" name="action_site_stock" class="oe_stat_button" icon="fa-cubes" string="Site Stock" />
+<button type="object" name="action_transfers" class="oe_stat_button" icon="fa-truck" string="Consumption Transfers" groups="stock.group_stock_user"/>
+<button type="object" name="action_scraps" class="oe_stat_button" icon="fa-recycle" string="Scrap Records" groups="stock.group_stock_user"/>
+<button type="object" name="action_history" class="oe_stat_button" icon="fa-history" string="Audit History" /></div>
+<div class="oe_title"><h1><field name="name"/></h1></div>
+<div role="status" class="alert alert-warning" invisible="state in ('posted','cancelled')">Approval does not reserve inventory. Physical stock can change before posting.</div>
+<group><group><field name="company_id" readonly="id"/><field name="site_id" readonly="id"/>
+<field name="project_id"/>
+<field name="warehouse_id"/><field name="plan_id" readonly="state != 'draft'"/></group>
+<group><field name="consumption_date" readonly="state != 'draft'"/>
+<field name="requested_by"/>
+<field name="has_excess_consumption"/>
+<field name="has_unplanned_consumption"/>
+<field name="requires_manager_approval"/></group></group>
+<field name="excess_reason" readonly="state != 'draft'" placeholder="Justify any excess or unplanned use"/>
+<notebook><page string="Materials and variance">
+<p>Open a line to enter tracking and wastage details. Live comparisons use inventory units.</p>
+<field name="line_ids" readonly="state != 'draft'">
+<list><field name="product_id"/>
+<field name="task_id"/>
+<field name="product_uom_id"/>
+<field name="installed_qty"/>
+<field name="wastage_qty"/>
+<field name="wastage_reason_id"/>
+<field name="normalized_uom_id"/>
+<field name="live_planned"/>
+<field name="live_posted"/>
+<field name="live_commitments"/>
+<field name="live_projected"/>
+<field name="live_excess"/>
+<field name="live_breach"/>
+<field name="is_unplanned"/></list>
+<form><group><group><field name="project_id" invisible="1"/><field name="company_id" invisible="1"/><field name="plan_id" invisible="1"/>
+<field name="plan_line_id"/>
+<field name="product_id"/>
+<field name="task_id"/>
+<field name="product_uom_id"/>
+<field name="installed_qty"/>
+<field name="wastage_qty"/>
+<field name="total_consumption_qty"/></group>
+<group><field name="is_unplanned"/>
+<field name="unplanned_reason"/><field name="wastage_reason_id" required="wastage_qty > 0"/>
+<field name="wastage_notes"/>
+<field name="reason_snapshot"/>
+<field name="notes"/></group></group>
+<separator string="Tracking allocations in entry units"/>
+<field name="allocation_ids"><list editable="bottom">
+<field name="site_id" column_invisible="True"/><field name="product_id" column_invisible="True"/>
+<field name="allocation_type"/><field name="site_stock_id" string="Select site lot or serial" options="{'no_create': True, 'no_open': True}"/>
+<field name="lot_name"/>
+<field name="quantity"/>
+<field name="normalized_qty"/></list></field>
+<group><group string="Live comparison"><field name="normalized_uom_id"/>
+<field name="live_planned"/>
+<field name="live_posted"/>
+<field name="live_commitments"/>
+<field name="remaining_allowance"/>
+<field name="live_projected"/>
+<field name="live_allowed"/>
+<field name="live_excess"/>
+<field name="live_breach"/></group>
+<group string="Approval snapshot" invisible="not parent.approved_at"><field name="planned_qty_snapshot"/>
+<field name="previous_posted_qty"/>
+<field name="other_approved_unposted_qty"/>
+<field name="tolerance_snapshot"/>
+<field name="projected_cumulative_qty"/>
+<field name="allowed_qty"/>
+<field name="excess_qty"/>
+<field name="tolerance_breach_qty"/></group></group>
+<group string="Budget-rate usage" invisible="not parent.approved_at" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller">
+<field name="currency_id" invisible="1"/><field name="cost_available"/>
+<div invisible="cost_available">No approved budget rate available.</div>
+<group invisible="not cost_available"><field name="budget_rate_snapshot"/>
+<field name="installed_cost"/>
+<field name="wastage_cost"/>
+<field name="usage_cost"/></group></group>
+</form></field></page>
+<page string="Evidence"><field name="evidence_ids" readonly="state not in ('draft','submitted','pending_manager')">
+<list editable="bottom" delete="0"><field name="evidence_type"/>
+<field name="filename"/><field name="file" filename="filename"/><field name="description"/>
+<field name="uploaded_by"/>
+<field name="uploaded_at"/></list>
+</field></page>
+<page string="Approval and posting"><group><group><field name="submitted_by"/>
+<field name="submitted_at"/>
+<field name="reviewed_by"/>
+<field name="reviewed_at"/>
+<field name="approved_by"/>
+<field name="approved_at"/>
+<field name="excess_approved_by"/>
+<field name="excess_approved_at"/></group>
+<group><field name="source_location_id"/>
+<field name="consumption_location_id"/>
+<field name="wastage_location_id"/>
+<field name="picking_type_id"/>
+<field name="posted_by"/>
+<field name="posting_datetime"/>
+<field name="picking_count"/>
+<field name="scrap_count"/></group></group>
+<group><field name="rejected_by"/>
+<field name="rejected_at"/>
+<field name="rejection_reason"/>
+<field name="cancellation_reason"/></group></page>
+<page string="Notes"><field name="notes" readonly="state != 'draft'"/></page>
+</notebook></sheet><chatter/></form></field></record>
+<record id="view_consumption_search" model="ir.ui.view"><field name="name">gt.smc.consumption.search</field>
+<field name="model">gt.smc.consumption</field><field name="arch" type="xml"><search>
+<field name="name"/>
+<field name="site_id"/>
+<field name="project_id"/>
+<field name="requested_by"/>
+<filter name="mine" string="My Consumption Entries" domain="[('requested_by','=',uid)]"/><separator/>
+<filter name="draft" string="Draft" domain="[('state','=','draft')]"/>
+<filter name="submitted" string="Pending Supervisor Review" domain="[('state','=','submitted')]"/>
+<filter name="pending_manager" string="Pending Manager Approval" domain="[('state','=','pending_manager')]"/>
+<filter name="approved" string="Approved Not Posted" domain="[('state','=','approved')]"/>
+<filter name="posted" string="Posted" domain="[('state','=','posted')]"/>
+<filter name="rejected" string="Rejected" domain="[('state','=','rejected')]"/>
+<filter name="cancelled" string="Cancelled" domain="[('state','=','cancelled')]"/>
+<separator/><filter name="excess" string="Excess Consumption" domain="[('has_excess_consumption','=',True)]"/>
+<filter name="unplanned" string="Unplanned Consumption" domain="[('has_unplanned_consumption','=',True)]"/>
+<filter name="waste" string="Wastage Recorded" domain="[('line_ids.wastage_qty','>',0)]"/>
+<separator/><filter name="today" string="Today's Consumption" domain="[('consumption_date','=',context_today())]"/>
+<separator/><filter name="by_site_id" string="Site" context="{'group_by':'site_id'}"/>
+<filter name="by_project_id" string="Project" context="{'group_by':'project_id'}"/>
+<filter name="by_company_id" string="Company" context="{'group_by':'company_id'}"/>
+<filter name="by_state" string="State" context="{'group_by':'state'}"/>
+<filter name="month" string="Consumption Month" context="{'group_by':'consumption_date:month'}"/>
+</search></field></record>
+<record id="view_consumption_decision" model="ir.ui.view"><field name="name">gt.smc.consumption.decision.form</field>
+<field name="model">gt.smc.consumption.decision</field><field name="arch" type="xml"><form>
+<group><field name="consumption_id" readonly="1"/><field name="mode" readonly="1"/><field name="reason"/></group>
+<footer><button name="action_confirm" string="Confirm" type="object" class="oe_highlight"/><button string="Dismiss" special="cancel"/></footer></form></field></record>
+<record id="view_wastage_reasons" model="ir.ui.view"><field name="name">gt.smc.wastage.reason.list</field><field name="model">gt.smc.wastage.reason</field>
+<field name="arch" type="xml"><list editable="bottom"><header><button type="object" name="action_add_examples" string="Add standard reasons" display="always"/></header>
+<field name="code"/>
+<field name="name"/>
+<field name="company_id"/>
+<field name="require_evidence"/>
+<field name="description"/>
+<field name="active"/></list></field></record>
+<record id="view_wastage_register" model="ir.ui.view"><field name="name">gt.smc.wastage.register.list</field><field name="model">gt.smc.wastage.register</field>
+<field name="arch" type="xml"><list create="0" edit="0" delete="0">
+<field name="consumption_date"/>
+<field name="posting_datetime"/>
+<field name="site_id"/>
+<field name="project_id"/>
+<field name="task_id"/>
+<field name="product_id"/>
+<field name="quantity"/>
+<field name="uom_id"/>
+<field name="wastage_reason_id"/>
+<field name="lot_name"/>
+<field name="posted_by"/>
+<field name="consumption_id"/>
+<field name="reference"/>
+<field name="scrap_id"/>
+<field name="company_id"/></list></field></record>
+<record id="view_wastage_search" model="ir.ui.view"><field name="name">gt.smc.wastage.register.search</field><field name="model">gt.smc.wastage.register</field>
+<field name="arch" type="xml"><search><field name="site_id"/>
+<field name="product_id"/>
+<field name="lot_name"/>
+<field name="wastage_reason_id"/><separator/><filter name="by_site_id" string="Site" context="{'group_by':'site_id'}"/>
+<filter name="by_project_id" string="Project" context="{'group_by':'project_id'}"/>
+<filter name="by_task_id" string="Task" context="{'group_by':'task_id'}"/>
+<filter name="by_product_id" string="Product" context="{'group_by':'product_id'}"/>
+<filter name="by_wastage_reason_id" string="Wastage" context="{'group_by':'wastage_reason_id'}"/>
+<filter name="by_company_id" string="Company" context="{'group_by':'company_id'}"/>
+<filter name="month" string="Consumption Month" context="{'group_by':'consumption_date:month'}"/></search></field></record>
+<record id="action_consumption" model="ir.actions.act_window"><field name="name">Daily Consumption</field><field name="res_model">gt.smc.consumption</field><field name="view_mode">list,form</field></record>
+<menuitem id="menu_consumption" name="Daily Consumption" parent="menu_operations" action="action_consumption" sequence="40" />
+<record id="action_wastage" model="ir.actions.act_window"><field name="name">Wastage Register</field><field name="res_model">gt.smc.wastage.register</field><field name="view_mode">list</field></record>
+<menuitem id="menu_wastage" name="Wastage Register" parent="menu_operations" action="action_wastage" sequence="50" />
+<record id="action_wastage_reasons" model="ir.actions.act_window"><field name="name">Wastage Reasons</field><field name="res_model">gt.smc.wastage.reason</field><field name="view_mode">list</field></record>
+<menuitem id="menu_wastage_reasons" name="Wastage Reasons" parent="menu_configuration" action="action_wastage_reasons" sequence="40" groups="gt_site_material_consumption.group_admin"/>
+<record id="action_consumption_transfers" model="ir.actions.act_window"><field name="name">Consumption Transfers</field><field name="res_model">stock.picking</field><field name="view_mode">list,form</field><field name="domain">[('gt_smc_consumption_id','!=',False)]</field></record>
+<menuitem id="menu_consumption_transfers" name="Consumption Transfers" parent="menu_inventory" action="action_consumption_transfers" sequence="40" groups="stock.group_stock_user"/>
+</odoo>
