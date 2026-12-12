@@ -102,7 +102,7 @@ class ConsumptionLine(models.Model):
     normalized_uom_id = fields.Many2one(related='product_id.uom_id', store=True)
     installed_qty = measure()
     wastage_qty = measure()
-    total_consumption_qty = measure(compute='_quantities')
+    total_consumption_qty = measure(compute='_quantities', store=True)
     normalized_installed_qty = measure(compute='_quantities', store=True)
     normalized_wastage_qty = measure(compute='_quantities', store=True)
     normalized_total_qty = measure(compute='_quantities', store=True)

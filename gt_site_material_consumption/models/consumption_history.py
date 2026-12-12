@@ -55,8 +55,8 @@ class Evidence(models.Model):
     filename = fields.Char(required=True)
     file = fields.Binary(required=True, attachment=True, copy=False)
     description = fields.Text()
-    uploaded_by = fields.Many2one(related='create_uid')
-    uploaded_at = fields.Datetime(related='create_date')
+    uploaded_by = fields.Many2one(related='create_uid', string='Uploaded by')
+    uploaded_at = fields.Datetime(related='create_date', string='Uploaded at')
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -127,3 +127,42 @@ class EvidenceAttachment(models.Model):
     def generate_access_token(self):
         self._guard_evidence()
         return super().generate_access_token()
+
+
+class WastageRegister(models.Model):
+    _name = 'gt.smc.wastage.register'
+    _description = 'Posted Site Wastage'
+    _auto = False
+    _rec_name = 'reference'
+    _order = 'posting_datetime desc, id desc'
+    _depends = {'stock.move': ('state', 'gt_smc_consumption_line_id', 'quantity_product_uom', 'is_scrap'),
+                'gt.smc.consumption': ('state', 'posting_datetime', 'posted_by')}
+
+    company_id = fields.Many2one('res.company', readonly=True)
+    site_id = fields.Many2one('gt.smc.site', readonly=True)
+    project_id = fields.Many2one('project.project', readonly=True)
+    task_id = fields.Many2one('project.task', readonly=True)
+    product_id = fields.Many2one('product.product', readonly=True)
+    quantity = fields.Float(readonly=True, aggregator=False, digits=0, min_display_digits='Product Unit')
+    uom_id = fields.Many2one('uom.uom', readonly=True)
+    wastage_reason_id = fields.Many2one('gt.smc.wastage.reason', readonly=True)
+    lot_name = fields.Char(readonly=True)
+    posted_by = fields.Many2one('res.users', readonly=True)
+    consumption_id = fields.Many2one('gt.smc.consumption', readonly=True)
+    consumption_date = fields.Date(readonly=True)
+    posting_datetime = fields.Datetime(readonly=True)
+    reference = fields.Char(readonly=True, string='Native Scrap')
+    scrap_id = fields.Many2one('stock.move', readonly=True, groups='stock.group_stock_user')
+
+    def init(self):
+        self.env.cr.execute("""
+            CREATE OR REPLACE VIEW gt_smc_wastage_register AS
+            SELECT m.id, m.id AS scrap_id, m.reference, m.company_id, c.site_id, c.project_id, l.task_id,
+                   m.product_id, m.quantity_product_uom AS quantity, m.uom_id, l.wastage_reason_id,
+                   t.name AS lot_name, c.posted_by, c.id AS consumption_id, c.consumption_date, c.posting_datetime
+              FROM stock_move m
+              JOIN gt_smc_consumption_line l ON l.id = m.gt_smc_consumption_line_id
+              JOIN gt_smc_consumption c ON c.id = l.consumption_id
+              LEFT JOIN stock_lot t ON t.id = m.gt_smc_consumption_lot_id
+             WHERE m.state='done' AND m.is_scrap AND c.state='posted' AND m.gt_smc_consumption_type='wastage'
+        """)
