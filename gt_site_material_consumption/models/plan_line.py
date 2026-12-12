@@ -9,6 +9,7 @@ class PlanLine(models.Model):
     _description = 'Site Material Plan Line'
     _check_company_auto = True
     _order = 'id'
+    _rec_name = 'product_id'
 
     plan_id = fields.Many2one('gt.smc.plan', required=True, ondelete='cascade', index=True, check_company=True)
     company_id = fields.Many2one(related='plan_id.company_id', store=True)

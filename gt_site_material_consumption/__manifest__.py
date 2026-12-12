@@ -1,6 +1,6 @@
 {
     'name': 'Site Material Consumption',
-    'summary': 'Approved site material plans and controlled native inventory issues',
+    'summary': 'Site plans, inventory issues, installed consumption and wastage control',
     'description': 'Secure site configuration, immutable material plan revisions, independent issue approvals, native internal transfers and partial delivery tracking.',
     'version': '20.0.1.0.0',
     'author': 'Golok Technology',

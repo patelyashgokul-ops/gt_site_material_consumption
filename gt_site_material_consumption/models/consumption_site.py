@@ -35,7 +35,7 @@ class ConsumptionSite(models.Model):
                 raise AccessError(_('Only a Site Material Administrator can configure consumption.'))
             lock_sites(self)
             if self.env['gt.smc.consumption'].sudo().search_count([
-                    ('site_id', 'in', self.ids), ('submitted_at', '!=', False)], limit=1):
+                    ('site_id', 'in', self.ids), ('state', '!=', 'draft')], limit=1):
                 raise UserError(_('Consumption configuration is frozen after submission.'))
         return super().write(vals)
 

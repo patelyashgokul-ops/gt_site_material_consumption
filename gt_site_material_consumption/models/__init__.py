@@ -10,3 +10,8 @@ from . import issue_stock
 from . import issue_audit
 from . import site_inventory
 from . import site_stock
+from . import consumption_site
+from . import consumption_line
+from . import consumption
+from . import consumption_history
+from . import consumption_stock
