@@ -44,7 +44,7 @@
           </h1>
           <group>
             <group>
-              <field name="company_id"/>
+              <field name="company_id" readonly="id != False"/>
               <field name="site_id" readonly="id != False"/>
               <field name="project_id"/>
               <field name="plan_id" readonly="state != 'draft'"/>
@@ -65,7 +65,7 @@
               <field name="last_issue_date"/>
             </group>
           </group>
-          <div class="alert alert-info">Issued stock is warehouse-to-site movement. It is not actual material consumption. Review quantities above plan before approval.</div>
+          <div class="alert alert-info" role="status">Issued stock is warehouse-to-site movement. It is not actual material consumption. Review quantities above plan before approval.</div>
           <field name="line_ids" readonly="state not in ('draft', 'submitted')">
             <list editable="bottom">
               <field name="plan_id" column_invisible="True"/>
@@ -167,7 +167,7 @@
         <field name="quantity"/>
         <field name="reserved_quantity"/>
         <field name="available_quantity"/>
-        <field name="lot_id"/>
+        <field name="lot_name"/>
         <field name="location_id"/>
         <field name="company_id"/>
       </list>
@@ -202,7 +202,7 @@
               <field name="inventory_notes"/>
               <field name="reconciliation_warning" readonly="1"/>
             </group>
-            <div class="alert alert-warning" invisible="not reconciliation_warning">Unclassified completed site movements exist. Physical stock may differ from gross issues; this difference is not consumption.</div>
+            <div class="alert alert-warning" invisible="not reconciliation_warning" role="status">Unclassified completed site movements exist. Physical stock may differ from gross issues; this difference is not consumption.</div>
           </page>
         </xpath>
       </data>
@@ -212,4 +212,4 @@
   <menuitem id="menu_inventory" name="Inventory" parent="menu_root"/>
   <menuitem id="menu_stock" name="Site Stock" parent="menu_inventory" action="action_site_stock"/>
   <menuitem id="menu_issue_transfers" name="Issue Transfers" parent="menu_inventory" action="action_issue_transfers" groups="stock.group_stock_user"/>
-</odoo>
+<record id="view_smc_picking_form" model="ir.ui.view"><field name="name">stock.picking.smc.authorization</field><field name="model">stock.picking</field><field name="inherit_id" ref="stock.view_picking_form"/><field name="arch" type="xml"><xpath expr="//field[@name='origin']" position="after"><field name="gt_smc_issue_id" readonly="1" groups="gt_site_material_consumption.group_user" invisible="not gt_smc_issue_id"/></xpath></field></record></odoo>

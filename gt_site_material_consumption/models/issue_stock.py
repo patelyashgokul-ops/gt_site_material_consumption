@@ -7,7 +7,7 @@ from .issue_common import native_scope, is_native
 
 def reject_defaults(record, names):
     if any('default_' + n in record.env.context for n in names):
-        raise UserError(_('Inventory authorization cannot be supplied through context.'))
+        raise UserError(record.env._('Inventory authorization cannot be supplied through context.'))
 
 
 class Picking(models.Model):
