@@ -5,8 +5,8 @@ The evidence key for every row is the [Phase 5 run record](PHASE5_TRACEABILITY.m
 and the corresponding [Phase 1](PHASE1_TRACEABILITY.md), [Phase 2](PHASE2_TRACEABILITY.md),
 [Phase 3](PHASE3_TRACEABILITY.md) or [Phase 4](PHASE4_TRACEABILITY.md) test map.
 Unprefixed T references belong to Phase 3. P5 methods are in test_reporting.py.
-PASS applies to the stated backend criterion. Browser rendering remains unverified.
-Unspecified criteria retain the earlier matrix's wording pending the original specification.
+PASS applies to the stated backend criterion. See PHASE5_TRACEABILITY.md for separate headless client evidence.
+Four missing definitions are cross-referenced to the provisional Phase 1 map. Their official wording could not be confirmed.
 
 | ID | Requirement | Status | Implementation | Tests, observed result and remaining work |
 |---|---|---|---|---|
@@ -35,13 +35,13 @@ Unspecified criteria retain the earlier matrix's wording pending the original sp
 | AC-23 | Material return processing | PASS | material_return.py, return_stock.py | P4-T01–34, A and B. |
 | AC-24 | Correct unused material balance | PASS | reconciliation.py, report.py | P4-T35–45, T84–90, G and J. P5 test_workflow verifies 160 remaining and later zero. |
 | AC-25 | Net quantity variance accuracy | PASS | report.py, consumption_line.py | P4-T74–81, P5 test_workflow, test_unplanned and test_revision. Signed quantity and percentage verified. |
-| AC-26 | Budget-rate cost variance accuracy | PARTIAL | report.py, consumption_line.py | P5 test_workflow, test_revision, test_ambiguous, test_analysis_scale. Fractional currency and incomplete historical coverage need additional cases. |
+| AC-26 | Budget-rate cost variance accuracy | PASS | report.py, consumption_line.py | P5 test_workflow, test_revision, test_ambiguous, test_analysis_scale. test_fractional_reporting verifies rounding and −33.33%. Missing and ambiguous basis cases exclude unavailable amounts. |
 | AC-27 | Reconciliation discrepancy detection | PASS | reconciliation.py, report.py | P4-T83–112, G, H and K. P5 test_external_and_reversal verifies live residual and no discovery on refresh. |
 | AC-28 | Controlled reversal | PASS | adjustment.py, return_stock.py | P4-T46–82, C through F and I. |
 | AC-29 | Duplicate and concurrency protection | PASS | common.py, control_site.py, stock hooks | P4-T19, T45, T53, T69 and T133. Separate PostgreSQL transactions. P5 race evidence includes plan, issue, consumption, return, reversal and closure. |
-| AC-30 | Approval and audit history | PARTIAL | audit.py, control.py, report.py | P4-T11–14, T57–60, T68–72, T119–122 and T134–135. P5 test_workflow verifies manager queue. Additional audit filters need broader role coverage. |
-| AC-31 | ACL, RPC and ORM security | PARTIAL | security/ir.access.csv, common.py, report.py | P4-T31–32, T73 and T113–122 plus Phase 3 HTTP evidence tests. P5 test_security. Direct report rendering tested. Download URL and role changes mid-session remain open. |
-| AC-32 | Multi-company isolation | PARTIAL | security/ir.access.csv, common.py, report.py | P4-T03, T40, T55 and T113–115. P5 test_security and test_enabled_companies. Additional cross-company workflow combinations remain open. |
-| AC-33 | Dashboard and report accuracy | PARTIAL | report.py, views/report_views.xml, views/statements.xml | P5 test_reporting.py and six inspected statements. Browser and responsive verification outstanding. |
+| AC-30 | Approval and audit history | PASS | audit.py, control.py, report.py | P4-T11–14, T57–60, T68–72, T119–122 and T134–135. P5 test_workflow verifies manager queue. test_card_routes_and_audit covers six roles, audit grouping and all workflow counts. |
+| AC-31 | ACL, RPC and ORM security | PASS | security/ir.access.csv, common.py, report.py | P4-T31–32, T73 and T113–122 plus Phase 3 HTTP evidence tests. P5 test_security. test_report_access_changes covers HTTP report URLs and cached records after group removal. |
+| AC-32 | Multi-company isolation | PASS | security/ir.access.csv, common.py, report.py | P4-T03, T40, T55 and T113–115. P5 test_security and test_enabled_companies. Mixed INR and USD aggregation blocked. Admin switched to an empty second company in the isolated browser. |
+| AC-33 | Dashboard and report accuracy | PARTIAL | report.py, views/report_views.xml, views/statements.xml | P5 test_reporting.py and six inspected statements. Desktop and narrow client evidence in ui.log. See PHASE5_TRACEABILITY.md for scope. |
 | AC-34 | Upgrade and regression safety | PARTIAL | __manifest__.py, tests/ | P4-T137–140, P5 clean install and upgrade hashes. Final release rehearsal outstanding. |
 | AC-35 | Customer delivery readiness | FUTURE PHASE | — | Release QA and delivery belong to Phase 6. |
