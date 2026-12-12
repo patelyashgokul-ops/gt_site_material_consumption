@@ -21,8 +21,8 @@ The supplied prompt references AC-01 through AC-35 but does not define their ind
 | AC-15 | Atomic supersession, failed/stale revision rejection | T34-T37; test_supersession_failure_atomicity | Implemented — see final execution report |
 | AC-16 | Database uniqueness for concurrent business identities | T07-T08,T19,T36,T47 | Implemented — see final execution report |
 | AC-17 | Separate-transaction approval and revision races | T46-T47 | Implemented — see final execution report |
-| AC-18 | Global multi-company isolation | T38; test_cross_company_plan_line_audit | Implemented — see final execution report |
-| AC-19 | Assigned-site security and ordinary users | T39; test_combined_controller_manager_assignment; test_assigned_combined_controller_manager | Implemented — see final execution report |
+| AC-18 | Global multi-company isolation | T38; test_cross_company_plan_line_audit; test_chatter_attachment_company_isolation | Implemented — see final execution report |
+| AC-19 | Assigned-site security and ordinary users | T39; test_combined_controller_manager_assignment; test_assigned_combined_controller_manager; test_chatter_attachment_assignment_isolation | Implemented — see final execution report |
 | AC-20 | Financial field security including search/export/aggregation | T40; test_financial_search_aggregate_export | Implemented — see final execution report |
 | AC-21 | Trusted immutable transaction-participating audit | T41-T42; test_audit_failure_atomicity | Implemented — see final execution report |
 | AC-22 | Role-specific list/form/search menus and actions | test_backend_ui_contract; test_role_list_search_menu_contracts; backend_form_checks.py | Implemented — see final execution report |
