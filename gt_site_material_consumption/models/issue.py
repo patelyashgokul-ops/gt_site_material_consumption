@@ -131,7 +131,18 @@ class Issue(models.Model):
         if self._protected() & vals.keys() or {'company_id', 'site_id'} & vals.keys():
             raise UserError(_('Issue identity, snapshots and workflow metadata cannot be changed directly.'))
         with self.env.cr.savepoint():
-            self._editable()
+            if vals.keys() == {'line_ids'} and self and all(i.state == 'submitted' for i in self):
+                # The inline list saves reviewer edits through the parent form.
+                self.ensure_one()
+                self._lock()
+                self._reviewer()
+                for command in vals['line_ids']:
+                    if (len(command) != 3 or command[0] != fields.Command.UPDATE
+                            or command[1] not in self.line_ids.ids
+                            or not isinstance(command[2], dict) or command[2].keys() != {'approved_qty'}):
+                        raise UserError(_('Review may change only the approved quantity of existing issue lines.'))
+            else:
+                self._editable()
             result = super().write(vals)
             self._validate_identity()
         return result
@@ -234,6 +245,7 @@ class Issue(models.Model):
             self._authorize(('engineer', 'supervisor', 'manager', 'admin'), own=True)
             self._lock()
             self._transition({'submitted', 'rejected'}, 'draft', 'issue_draft', {'submitted_by': False, 'submitted_at': False})
+            self.line_ids._reset_review()
             self._activities()
         return True
 
@@ -278,7 +290,7 @@ class Issue(models.Model):
                 continue
             issue.line_ids.invalidate_recordset()
             lines = issue.line_ids
-            full = all(l.product_uom_id.compare(l.issued_qty, l.approved_qty) >= 0 for l in lines)
+            full = all(l.normalized_uom_id.compare(l.normalized_issued_qty, l.normalized_approved_qty) == 0 for l in lines)
             partial = any(l.issued_qty > 0 for l in lines)
             target = 'issued' if full else 'partially_issued' if partial else 'in_progress'
             if issue.state != target:

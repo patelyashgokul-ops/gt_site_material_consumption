@@ -67,7 +67,7 @@
           </group>
           <div class="alert alert-info" role="status">Issued stock is warehouse-to-site movement. It is not actual material consumption. Review quantities above plan before approval.</div>
           <field name="line_ids" readonly="state not in ('draft', 'submitted')">
-            <list editable="bottom">
+            <list editable="bottom" decoration-danger="quantity_discrepancy">
               <field name="plan_id" column_invisible="True"/>
               <field name="project_id" column_invisible="True"/>
               <field name="company_id" column_invisible="True"/>
@@ -85,6 +85,7 @@
               <field name="issued_qty"/>
               <field name="remaining_qty"/>
               <field name="cancelled_qty"/>
+              <field name="quantity_discrepancy" readonly="1" optional="show"/>
               <field name="cumulative_gross_qty" optional="hide"/>
               <field name="outstanding_approved_qty" optional="hide"/>
               <field name="over_plan_qty" optional="show"/>
@@ -115,7 +116,8 @@
         <field name="requested_by"/>
         <filter name="my_requests" string="My Requests" domain="[('requested_by','=',uid)]"/>
         <filter name="submitted" string="Pending Approval" domain="[('state', '=', 'submitted')]"/>
-        <filter name="approved" string="Awaiting Transfer" domain="[('state', '=', 'approved')]"/>
+        <filter name="approved" string="Approved" domain="[('approved_at', '!=', False)]"/>
+        <filter name="awaiting_transfer" string="Awaiting Transfer" domain="[('state', '=', 'approved')]"/>
         <filter name="in_progress" string="In Progress" domain="[('state', '=', 'in_progress')]"/>
         <filter name="partially_issued" string="Partially Issued" domain="[('state', '=', 'partially_issued')]"/>
         <filter name="issued" string="Fully Issued" domain="[('state', '=', 'issued')]"/>

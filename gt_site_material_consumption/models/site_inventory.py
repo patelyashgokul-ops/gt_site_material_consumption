@@ -37,10 +37,10 @@ class SiteInventory(models.Model):
             ancestors.update(int(part) for part in (loc.parent_path or '').split('/') if part)
         lock_locations(self.env['stock.location'].sudo().browse(sorted(ancestors)))
         result = super()._validate_configuration()
-        all_sources = self.sudo().with_context(active_test=False).search([('source_location_id', '!=', False)])
-        for source_site in all_sources:
-            if self.sudo().with_context(active_test=False).search_count([('location_id', 'child_of', source_site.source_location_id.id)]):
-                raise ValidationError(_('A construction site location cannot be inside any configured issue source subtree.'))
+        sites = self.sudo().with_context(active_test=False)
+        if ancestors and sites.search_count([('source_location_id', 'in', list(ancestors)),
+                                             ('source_location_id', 'parent_of', self.location_id.ids)], limit=1):
+            raise ValidationError(_('A construction site location cannot be inside any configured issue source subtree.'))
         return result
 
     def _validate_issue_configuration(self):

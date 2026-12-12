@@ -26,6 +26,8 @@ class IssueLine(models.Model):
     reserved_qty = fields.Float(digits=0, min_display_digits='Product Unit', compute='_compute_quantities')
     issued_qty = fields.Float(digits=0, min_display_digits='Product Unit', compute='_compute_quantities')
     remaining_qty = fields.Float(digits=0, min_display_digits='Product Unit', compute='_compute_quantities')
+    quantity_discrepancy = fields.Boolean(compute='_compute_quantities', string='Check Quantities',
+        help='Completed, cancelled or outstanding stock movements conflict with the approved quantity.')
     cancelled_qty = fields.Float(digits=0, min_display_digits='Product Unit', compute='_compute_quantities')
     normalized_issued_qty = fields.Float(digits=0, min_display_digits='Product Unit', compute='_compute_quantities')
     planned_qty_snapshot = fields.Float(digits=0, min_display_digits='Product Unit', readonly=True, copy=False)
@@ -52,16 +54,22 @@ class IssueLine(models.Model):
             active = moves.filtered(lambda m: m.state not in ('done', 'cancel'))
             issued = sum(m.uom_id._compute_quantity(m.quantity, unit, round=False) for m in done)
             cancelled = sum(m.uom_id._compute_quantity(m.product_uom_qty, unit, round=False) for m in moves.filtered(lambda m: m.state == 'cancel'))
-            if moves:
-                outstanding = sum(m.uom_id._compute_quantity(m.product_uom_qty, unit, round=False) for m in active)
-                cancelled = max(cancelled, line.approved_qty - issued - outstanding)
+            outstanding = sum(m.uom_id._compute_quantity(m.product_uom_qty, unit, round=False) for m in active)
+            # Native "no backorder" leaves the unfilled demand on the done move.
+            # Keep actual cancellations intact even for inconsistent legacy data.
             if line.issue_id.state in ('cancelled', 'closed_partial'):
-                cancelled = max(0, line.approved_qty - issued)
-            cancelled = min(cancelled, max(0, line.approved_qty - issued))
+                cancelled = max(cancelled, line.approved_qty - issued)
+            elif done and not active:
+                cancelled = max(cancelled, line.approved_qty - issued)
+            remaining = line.approved_qty - issued - cancelled
+            line.quantity_discrepancy = bool(unit and (
+                unit.compare(remaining, 0) < 0 or
+                (moves and unit.compare(remaining, outstanding) != 0) or
+                (line.issue_id.state == 'issued' and unit.compare(issued, line.approved_qty) != 0)))
             line.issued_qty = issued
             line.cancelled_qty = cancelled
             line.reserved_qty = sum(m.uom_id._compute_quantity(m.quantity, unit, round=False) for m in active)
-            line.remaining_qty = max(0, line.approved_qty - issued - cancelled)
+            line.remaining_qty = remaining
             line.normalized_issued_qty = unit._compute_quantity(issued, base, round=False) if unit and base else 0
             line.normalized_requested_qty = unit._compute_quantity(line.requested_qty, base, round=False) if unit and base else 0
             line.normalized_approved_qty = unit._compute_quantity(line.approved_qty, base, round=False) if unit and base else 0
@@ -93,7 +101,7 @@ class IssueLine(models.Model):
                 line.planned_qty = line.over_plan_qty = 0
                 continue
             eligible = sum(q - r for loc, product, q, r in quants if product == line.product_id and loc._child_of(line.issue_id.source_location_id) and loc.company_id == line.company_id)
-            line.available_qty = base._compute_quantity(max(0, eligible), unit, round=False)
+            line.available_qty = base._compute_quantity(eligible, unit, round=False)
             line.cumulative_gross_qty = base._compute_quantity(gross.get(key, 0), unit, round=False)
             line.outstanding_approved_qty = base._compute_quantity(outstanding.get(key, 0), unit, round=False)
             planned = unit._compute_quantity(line.planned_qty_snapshot, base, round=False) if line.issue_id.approved_at else (line.plan_line_id.normalized_qty if line.plan_line_id else 0)
@@ -129,7 +137,7 @@ class IssueLine(models.Model):
                 normalized = unit._compute_quantity(qty, p.uom_id, round=False)
                 if not math.isfinite(qty) or qty <= 0 or not math.isfinite(normalized) or unit.is_zero(qty) or p.uom_id.is_zero(normalized):
                     raise ValidationError(_('Requested and approved quantities must be finite, positive and nonzero after UoM rounding.'))
-            if unit.compare(line.approved_qty, line.requested_qty) > 0:
+            if unit.compare(line.approved_qty, line.requested_qty) > 0 or p.uom_id.compare(line.normalized_approved_qty, line.normalized_requested_qty) > 0:
                 raise ValidationError(_('Approved quantity cannot exceed requested quantity.'))
             if line.task_id and line.task_id.project_id != line.site_id.project_id:
                 raise ValidationError(_('The task must belong to the site project.'))
@@ -142,7 +150,7 @@ class IssueLine(models.Model):
 
     @api.model
     def _protected(self):
-        return {'company_id', 'site_id', 'project_id', 'plan_id', 'normalized_uom_id', 'normalized_requested_qty', 'normalized_approved_qty', 'reserved_qty', 'issued_qty', 'remaining_qty', 'cancelled_qty', 'normalized_issued_qty', 'planned_qty_snapshot', 'planned_qty', 'stock_move_ids', 'available_qty', 'cumulative_gross_qty', 'outstanding_approved_qty', 'over_plan_qty'}
+        return {'company_id', 'site_id', 'project_id', 'plan_id', 'normalized_uom_id', 'normalized_requested_qty', 'normalized_approved_qty', 'reserved_qty', 'issued_qty', 'remaining_qty', 'quantity_discrepancy', 'cancelled_qty', 'normalized_issued_qty', 'planned_qty_snapshot', 'planned_qty', 'stock_move_ids', 'available_qty', 'cumulative_gross_qty', 'outstanding_approved_qty', 'over_plan_qty'}
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -156,7 +164,9 @@ class IssueLine(models.Model):
                 issue = self.env['gt.smc.issue'].browse(vals.get('issue_id') or self.env.context.get('default_issue_id'))
                 issue._editable()
                 requested = vals.get('requested_qty', self.env.context.get('default_requested_qty', 1))
-                prepared.append(dict(vals, issue_id=issue.id, approved_qty=vals.get('approved_qty', requested)))
+                if 'approved_qty' in vals and vals['approved_qty'] != requested:
+                    raise UserError(_('Only an independent reviewer may adjust the approval after submission.'))
+                prepared.append(dict(vals, issue_id=issue.id, approved_qty=requested))
             return super().create(prepared)
 
     def write(self, vals):
@@ -169,9 +179,15 @@ class IssueLine(models.Model):
                 self.issue_id._reviewer()
             else:
                 self.issue_id._editable()
-                if 'approved_qty' in vals and any(l.approved_qty != vals['approved_qty'] for l in self):
+                if 'approved_qty' in vals and any(vals['approved_qty'] != vals.get('requested_qty', l.requested_qty) for l in self):
                     raise UserError(_('Only an independent reviewer may reduce quantities after submission.'))
+                if 'requested_qty' in vals:
+                    vals = dict(vals, approved_qty=vals['requested_qty'])
             return super().write(vals)
+
+    def _reset_review(self):
+        for line in self.filtered(lambda l: l.approved_qty != l.requested_qty):
+            super(IssueLine, line).write({'approved_qty': line.requested_qty})
 
     def _snapshot(self):
         for line in self:

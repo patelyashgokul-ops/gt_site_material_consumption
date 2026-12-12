@@ -63,6 +63,20 @@ class Picking(models.Model):
         self.gt_smc_issue_id._event('backorder_created', picking=backorder)
         return backorder
 
+    def action_assign(self):
+        issues = self.mapped('gt_smc_issue_id')
+        if issues:
+            issues._stock_authorize()
+            issues._lock()
+        return super().action_assign()
+
+    def do_unreserve(self):
+        issues = self.mapped('gt_smc_issue_id')
+        if issues:
+            issues._stock_authorize()
+            issues._lock()
+        return super().do_unreserve()
+
     def button_validate(self):
         issues = self.mapped('gt_smc_issue_id')
         if issues:
@@ -166,11 +180,13 @@ class Move(models.Model):
         # Native non-strict quant gathering includes owners. Refuse consignment
         # sources rather than briefly reserving unsupported third-party stock.
         linked = self.filtered('gt_smc_issue_line_id')
-        for move in linked:
-            if self.env['stock.quant'].sudo().search_count([
-                    ('location_id', 'child_of', move.location_id.id), ('product_id', '=', move.product_id.id),
-                    ('owner_id', '!=', False), ('quantity', '>', 0)]):
-                raise UserError(_('Owner-specific stock is unsupported; use a source without consignment stock for this material.'))
+        if linked:
+            owned = self.env['stock.quant'].sudo()._read_group([
+                ('location_id', 'child_of', linked.location_id.ids), ('product_id', 'in', linked.product_id.ids),
+                ('owner_id', '!=', False), ('quantity', '>', 0)], ['location_id', 'product_id'])
+            if any(location._child_of(move.location_id) and product == move.product_id
+                   for location, product in owned for move in linked):
+                raise UserError(_('Owner-specific stock is unsupported. Use a source without consignment stock for this material.'))
         with native_scope():
             return super()._action_assign(force_qty=force_qty)
 
