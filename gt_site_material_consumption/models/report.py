@@ -136,6 +136,23 @@ class Report(models.TransientModel):
         self._check_measures(domain, aggregates)
         return super()._read_grouping_sets(domain, grouping_sets, aggregates, order)
 
+    def export_data(self, fields_to_export):
+        # Odoo floats read as 0.0 even when the basis is absent. Keep an
+        # approved zero numeric while leaving unavailable cells blank.
+        financial_cols = [(i, key) for i, key in enumerate(fields_to_export) if key in MONEY]
+        if financial_cols and not financial(self.env):
+            raise AccessError(_('Financial access required.'))
+        if financial_cols and any('/' in key for key in fields_to_export):
+            raise UserError(_('Select direct report columns for financial exports.'))
+        result = super().export_data(fields_to_export)
+        if financial_cols:
+            for record, values in zip(self, result['datas'], strict=True):
+                for i, key in financial_cols:
+                    historical = key in ('historical_value', 'gross_waste_value', 'reversed_waste_value', 'historical_waste')
+                    if (record.historical_basis if historical else record.basis) != 'available':
+                        values[i] = ''
+        return result
+
     @api.model_create_multi
     def create(self, vals_list):
         raise AccessError(_('Generate rows through Material Analysis.'))
@@ -629,7 +646,7 @@ class Statement(models.AbstractModel):
                 return format_amount(self.env, value or 0, currency) if key != 'rate' else str(value)
             if key == 'event_at' and value:
                 return format_datetime(self.env, value)
-            if key in QUANTITY:
+            if key in QUANTITY or key == 'unresolved':
                 return f'{value or 0:g}'
             return value or '–'
         lines = []

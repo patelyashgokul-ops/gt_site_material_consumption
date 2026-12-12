@@ -1,5 +1,9 @@
 """Phase 5 real inventory, report contracts and permission checks."""
 from datetime import timedelta
+from io import BytesIO
+from types import SimpleNamespace
+from unittest.mock import patch
+from zipfile import ZipFile
 import logging
 import os
 from pathlib import Path
@@ -8,6 +12,7 @@ from time import perf_counter
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
+from odoo.addons.web.controllers import export
 
 from .common import PREFIX
 from . import test_consumption, test_phase4
@@ -103,7 +108,14 @@ class TestReporting(test_consumption.ConsumptionCase):
         self.assertEqual(w._rows('waste')[0]['historical_waste'], 12000)
         action = w.action_view()
         records = report.search(action['domain'])
-        self.assertEqual(records.export_data(['variance_value'])['datas'], [[28000]])
+        data = records.with_context(import_compat=False).export_data(['variance_value'])['datas']
+        self.assertEqual(data, [[28000]])
+        args = ([dict(type='monetary', name='variance_value')], ['Usage variance'], data)
+        self.assertIn('28000', export.CSVExport().from_data(*args))
+        with patch.object(export, 'request', SimpleNamespace(env=w.env)):
+            xlsx = export.ExcelExport().from_data(*args)
+        with ZipFile(BytesIO(xlsx)) as workbook:
+            self.assertIn(b'28000', workbook.read('xl/worksheets/sheet1.xml'))
         self.assertEqual(report._read_group(action['domain'], ['site_id'], ['__count'])[0][1], 1)
         for view in ('graph', 'pivot', 'search'):
             self.assertIn(view, report.get_view(view_type=view)['arch'])
@@ -171,6 +183,9 @@ class TestReporting(test_consumption.ConsumptionCase):
         self.assertTrue(row['unplanned'])
         self.assertEqual((row['variance'], row['basis'], row['variance_percent']), (5, 'missing', 'N/A'))
         self.assertNotIn('usage_value', row)
+        action = w.action_view()
+        records = w.env['gt.smc.report'].search(action['domain'])
+        self.assertEqual(records.export_data(['usage_value'])['datas'], [['']])
         self.assertTrue(w.coverage)
         with self.assertRaises(UserError):
             w._rows('stock')
@@ -226,4 +241,44 @@ class TestReporting(test_consumption.ConsumptionCase):
         measure('stock', lambda: w._rows('stock'))
         w.product_id = products[0]
         self.assertEqual(measure('filter', lambda: w.material_rows), 1)
+
+
+    def test_external_and_reversal(self):
+        posted = self.post(self.review(100, 30))
+        self.authorize(self.correction(posted, 10, 'wastage')).action_post()
+        w = self.wizard()
+        waste = w._rows('waste')
+        self.assertEqual(len(waste), 2)
+        self.assertEqual(waste[0]['reason'], waste[1]['reason'])
+        self.assertEqual(sum(r['historical_waste'] for r in waste), 8000)
+        self.remove(5)
+        reviews = w.env['gt.smc.movement.review']
+        scope = [('site_id', '=', self.site.id)]
+        self.assertFalse(reviews.search(scope))
+        row, = w._rows('exceptions')
+        self.assertEqual((row['difference'], row['residual'], row['unresolved']), (-5, -5, 1))
+        self.assertFalse(reviews.search(scope))
+        self.reconcile()
+        review = reviews.search(scope)
+        review.write(dict(classification='transfer', explanation='Verified external removal', evidence_ids=test_phase4.proof()))
+        review.action_submit()
+        review.with_user(self.manager).action_approve()
+        row, = w._rows('stock')
+        self.assertEqual((row['difference'], row['explained'], row['residual'], row['consumed']), (-5, -5, 0, 120))
+        self.assertFalse(w._rows('exceptions'))
+
+    def test_ambiguous(self):
+        plan = self.revision(self.baseline)
+        plan.write(dict(line_ids=[C(self.line_values(task_id=self.task.id, planned_qty=1200, budget_unit_rate=450))]))
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        w = self.wizard(project_id=self.project.id, warehouse_id=self.warehouse.id, product_id=self.product.id)
+        self.assertEqual(len(w._rows('comparison')), 2)
+        row, = w._rows('stock')
+        self.assertEqual(row['basis'], 'ambiguous')
+        self.assertNotIn('unused_value', row)
+        self.assertEqual(w.ambiguous, 1)
+        w.task_id = self.task
+        item, = w._rows('finance')
+        self.assertEqual(item['rate'], 450)
 
