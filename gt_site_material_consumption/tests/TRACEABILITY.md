@@ -28,7 +28,7 @@ Four missing definitions are cross-referenced to the provisional Phase 1 map. Th
 | AC-16 | Separate wastage recording | PASS | consumption.py, consumption_line.py, consumption_stock.py | T20–21, T61, T65, T67 and posted register. |
 | AC-17 | Wastage reason mandatory | PASS | consumption.py, consumption_line.py, consumption_stock.py | T07–08, T23–24. Archived reason history and OTHER. |
 | AC-18 | Consumption tolerance after reversal | PASS | consumption.py, consumption_line.py, consumption_stock.py | P4-T79–81 and Phase 3 tolerance tests. P5 test_workflow verifies 1,050 limit and 20 above tolerance. |
-| AC-19 | Excess approval integrity | PASS | consumption.py, consumption_line.py, consumption_stock.py | Phase 3 independent approval and P4-T79–81. P5 test_workflow checks manager drill-down and posting boundary. |
+| AC-19 | Excess approval integrity | PASS | consumption.py, consumption_line.py, consumption_stock.py | Phase 3 independent approval and P4-T79–81. P5 test_workflow checks manager drill-down and posting boundary. test_excess_decisions preserves approvals and within-tolerance projections. |
 | AC-20 | Insufficient stock prevention | PASS | consumption_stock.py, issue_stock.py, material_return.py | P4-T15–16, T30 and T89–90. Concurrency T72 verifies shortage retry. |
 | AC-21 | Standard stock processing integrity | PASS | consumption_stock.py, issue_stock.py, material_return.py | P4-T17–25, T66–73 and T136. |
 | AC-22 | Lot and serial validation | PASS | consumption_stock.py, issue_stock.py, material_return.py | P4-T26–28 and T62–65. |
@@ -42,6 +42,6 @@ Four missing definitions are cross-referenced to the provisional Phase 1 map. Th
 | AC-30 | Approval and audit history | PASS | audit.py, control.py, report.py | P4-T11–14, T57–60, T68–72, T119–122 and T134–135. P5 test_workflow verifies manager queue. test_card_routes_and_audit covers six roles, audit grouping and all workflow counts. |
 | AC-31 | ACL, RPC and ORM security | PASS | security/ir.access.csv, common.py, report.py | P4-T31–32, T73 and T113–122 plus Phase 3 HTTP evidence tests. P5 test_security. test_report_access_changes covers HTTP report URLs and cached records after group removal. |
 | AC-32 | Multi-company isolation | PASS | security/ir.access.csv, common.py, report.py | P4-T03, T40, T55 and T113–115. P5 test_security and test_enabled_companies. Mixed INR and USD aggregation blocked. Admin switched to an empty second company in the isolated browser. |
-| AC-33 | Dashboard and report accuracy | PARTIAL | report.py, views/report_views.xml, views/statements.xml | P5 test_reporting.py and six inspected statements. Desktop and narrow client evidence in ui.log. See PHASE5_TRACEABILITY.md for scope. |
-| AC-34 | Upgrade and regression safety | PARTIAL | __manifest__.py, tests/ | P4-T137–140, P5 clean install and upgrade hashes. Final release rehearsal outstanding. |
+| AC-33 | Dashboard and report accuracy | PASS | report.py, views/report_views.xml, views/statements.xml | P5 test_reporting.py and six inspected statements. Desktop and narrow client evidence in ui.log. See PHASE5_TRACEABILITY.md for scope. |
+| AC-34 | Upgrade and regression safety | PASS | __manifest__.py, tests/ | P4-T137–140, P5 clean install and upgrade hashes. Final integrated regression passed 174 methods. Release rehearsal belongs to AC-35. |
 | AC-35 | Customer delivery readiness | FUTURE PHASE | — | Release QA and delivery belong to Phase 6. |
