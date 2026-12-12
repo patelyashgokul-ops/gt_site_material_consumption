@@ -1,0 +1,66 @@
+<odoo>
+  <record id="statement_paper" model="report.paperformat">
+    <field name="name">Material analysis · landscape</field>
+    <field name="format">A4</field>
+    <field name="orientation">Landscape</field>
+    <field name="margin_top">14</field>
+    <field name="margin_bottom">16</field>
+    <field name="margin_left">10</field>
+    <field name="margin_right">10</field>
+    <field name="dpi">96</field>
+  </record>
+  <record id="statement" model="ir.actions.report">
+    <field name="name">Site material statement</field>
+    <field name="model">gt.smc.report.wizard</field>
+    <field name="report_type">qweb-pdf</field>
+    <field name="report_name">gt_site_material_consumption.statement_body</field>
+    <field name="paperformat_id" ref="statement_paper"/>
+  </record>
+  <template id="statement_body">
+    <t t-call="web.html_container">
+      <div class="article" style="font-family:Arial,sans-serif;color:#183049;font-size:14px">
+        <div class="page">
+          <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" style="float:right;max-height:48px;max-width:160px"/>
+          <strong t-out="company.name"/>
+          <h2 style="color:#076b66;margin:8px 0" t-out="title"/>
+          <p>
+            <span t-field="docs.mode"/> · Generated <span t-out="generated"/>
+            <t t-if="docs.mode == 'period'"> · <span t-field="docs.date_from"/> – <span t-field="docs.date_to"/>
+              <span t-if="docs.observation_dates"> · Consumption by observation date</span>
+            </t>
+            <t t-foreach="[docs.project_id, docs.site_id, docs.warehouse_id, docs.task_id, docs.category_id, docs.product_id, docs.snapshot_id]" t-as="item">
+              <t t-if="item"> · <span t-out="item.display_name"/></t>
+            </t>
+          </p>
+          <p t-if="warning" style="color:#913e00" t-out="warning"/>
+          <table style="width:100%;border-collapse:collapse;font-size:13px">
+            <thead style="display:table-header-group;background:#183049;color:white">
+              <tr>
+                <th style="padding:8px;text-align:left">Site / Project</th>
+                <th style="padding:8px;text-align:left">Material / Unit / Task</th>
+                <th style="padding:6px;text-align:right" t-foreach="headings" t-as="heading" t-out="heading"/>
+              </tr>
+            </thead>
+            <tbody>
+              <tr t-foreach="lines" t-as="line" style="page-break-inside:avoid;border-bottom:1px solid #ccd8dc">
+                <td style="padding:7px"><strong t-out="line[0]"/><br/><span t-out="line[1]"/></td>
+                <td style="padding:7px"><span t-out="line[2]"/> · <span t-out="line[3]"/><br/><span t-out="line[4] or ''"/></td>
+                <td style="padding:5px;text-align:right" t-foreach="line[5]" t-as="cell" t-out="cell"/>
+              </tr>
+            </tbody>
+          </table>
+          <p t-if="not lines">No authorized rows match this scope.</p>
+          <t t-if="docs.report_type == 'finance'">
+            <h4>Totals · <span t-out="company.currency_id.name"/></h4>
+            <span t-foreach="totals" t-as="amount" style="margin-right:16px"><span t-out="amount[0]"/> <strong t-out="amount[1]"/></span>
+            <p>Operational budget-rate usage analysis. These amounts are not actual accounting expenses or inventory valuation.</p>
+          </t>
+          <p t-if="docs.report_type == 'snapshot'">Frozen reviewed quantities. Check unresolved movements even when the residual is zero.</p>
+          <p t-if="docs.report_type == 'transfers'">Completed quantities only. The date is the latest completion within scope.</p>
+          <p t-if="docs.report_type in ('summary','comparison')">Net quantities include posted reversals. A negative variance may reflect incomplete work.</p>
+        </div>
+      </div>
+      <div class="footer" style="font-size:12px;text-align:right">Site Material Consumption · <span class="page"/> / <span class="topage"/></div>
+    </t>
+  </template>
+</odoo>

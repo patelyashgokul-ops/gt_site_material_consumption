@@ -1,0 +1,403 @@
+<odoo>
+  <record id="dashboard_form" model="ir.ui.view">
+    <field name="name">gt.smc.report.dashboard</field>
+    <field name="model">gt.smc.report.wizard</field>
+    <field name="arch" type="xml">
+      <form string="Material dashboard" duplicate="0">
+        <header>
+          <button name="action_view" type="object" string="View Report" class="oe_highlight"/>
+          <button name="action_print" type="object" string="Print PDF" invisible="report_type not in ['summary','comparison','waste','transfers','snapshot','finance']"/>
+          <button name="action_reset" type="object" string="Reset"/>
+        </header>
+        <sheet>
+          <field name="currency_id" invisible="1"/>
+          <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
+            <h1>Material dashboard</h1>
+            <span class="badge text-bg-primary p-2"><field name="active_sites"/> active sites</span>
+          </div>
+          <group>
+            <group>
+              <field name="company_id" options="{'no_create': True}"/>
+              <field name="project_id" domain="[('company_id','=',company_id)]" options="{'no_create': True}"/>
+              <field name="warehouse_id" domain="[('company_id','=',company_id)]" options="{'no_create': True}"/>
+              <field name="site_id" domain="[('company_id','=',company_id),('project_id','=?',project_id),('warehouse_id','=?',warehouse_id)]" options="{'no_create': True}"/>
+              <field name="task_id" domain="[('project_id','=?',project_id)]" options="{'no_create': True}"/>
+            </group>
+            <group>
+              <field name="category_id" options="{'no_create': True}"/>
+              <field name="product_id" domain="[('categ_id','=?',category_id)]" options="{'no_create': True}"/>
+              <field name="mode"/>
+              <field name="date_from" invisible="mode == 'current'" required="mode == 'period'"/>
+              <field name="date_to" invisible="mode == 'current'" required="mode == 'period'"/>
+              <field name="observation_dates" invisible="mode == 'current'"/>
+              <field name="report_type"/>
+              <field name="snapshot_id" invisible="report_type != 'snapshot'" domain="[('company_id','=',company_id),('site_id','=?',site_id),('state','in',['reconciled','exceptions'])]" options="{'no_create': True}"/>
+            </group>
+          </group>
+          <div class="alert alert-info" invisible="mode != 'period'">Select Consumption History, Wastage or a transfer report. Dates use your timezone. Stock and plan comparisons require Current Position.</div>
+          <div class="alert alert-info" invisible="material_rows">No comparison or consumption rows in this scope.</div>
+          <field name="material_rows" invisible="1"/>
+          <h3>Current workload</h3>
+          <div class="d-flex flex-wrap gap-2 mb-4">
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'desk'}" >
+                <span class="d-block text-muted">Open workflow</span><field name="backlog" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'issue_review'}" >
+                <span class="d-block text-muted">Issue approvals</span><field name="issue_review" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'issue_ready'}" >
+                <span class="d-block text-muted">Awaiting transfer</span><field name="issue_ready" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'partial'}" >
+                <span class="d-block text-muted">Partial issues</span><field name="partial" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'review'}" >
+                <span class="d-block text-muted">Consumption review</span><field name="review" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'manager_review'}" >
+                <span class="d-block text-muted">Excess approval</span><field name="manager_review" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'to_post'}" >
+                <span class="d-block text-muted">Awaiting posting</span><field name="to_post" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'returns'}" >
+                <span class="d-block text-muted">Return approvals</span><field name="returns" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'corrections'}" >
+                <span class="d-block text-muted">Corrections</span><field name="corrections" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'exceptions'}" invisible="task_id or mode != 'current'">
+                <span class="d-block text-muted">Stock exceptions</span><field name="exceptions" class="fs-4 fw-bold"/>
+              </button>
+          </div>
+          <div groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller,gt_site_material_consumption.group_admin" invisible="mode != 'current'">
+            <h3>Budget and usage · <field name="currency_id" readonly="1"/></h3>
+            <div class="alert alert-warning" invisible="not coverage"><field name="coverage"/></div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
+                <span class="d-block text-muted">Approved budget</span><field name="budget" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
+                <span class="d-block text-muted">Baseline usage</span><field name="usage_value" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
+                <span class="d-block text-muted">Usage variance</span><field name="variance_value" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
+                <span class="d-block text-muted">Historical usage</span><field name="historical_value" class="fs-4 fw-bold"/>
+              </button>
+              <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
+                <span class="d-block text-muted">Historical waste</span><field name="historical_waste" class="fs-4 fw-bold"/>
+              </button>
+            </div>
+            <p class="text-muted">Operational budget-rate usage analysis. These amounts are not actual accounting expenses or inventory valuation.</p>
+          </div>
+          <p>Shared inventory is available without a task filter. Open a report to chart or pivot row counts by site, product or workflow stage.</p>
+        </sheet>
+      </form>
+    </field>
+  </record>
+  <record id="site_analysis" model="ir.ui.view">
+    <field name="name">gt.smc.site.analysis</field><field name="model">gt.smc.site</field>
+    <field name="inherit_id" ref="view_site_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//div[@name='button_box']" position="inside">
+        <button name="action_analysis" type="object" class="oe_stat_button" icon="fa-bar-chart" string="Analysis"/>
+      </xpath>
+    </field>
+  </record>
+  <record id="analysis_comparison" model="ir.ui.view">
+    <field name="name">gt.smc.report.comparison</field><field name="model">gt.smc.report</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="company_id" optional="hide"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="warehouse_id" optional="hide"/>
+        <field name="product_id"/>
+        <field name="category_id" optional="hide"/>
+        <field name="task_id"/>
+        <field name="uom_id"/>
+        <field name="scope" optional="hide"/>
+        <field name="currency_id" column_invisible="True"/>
+        <field name="plan_id"/>
+        <field name="planned"/>
+        <field name="gross_installed" optional="hide"/>
+        <field name="installed_reversal" optional="hide"/>
+        <field name="installed"/>
+        <field name="gross_waste" optional="hide"/>
+        <field name="waste_reversal" optional="hide"/>
+        <field name="waste"/>
+        <field name="consumed"/>
+        <field name="waste_percent"/>
+        <field name="commitment"/>
+        <field name="pending" optional="hide"/>
+        <field name="projected"/>
+        <field name="remaining"/>
+        <field name="variance"/>
+        <field name="variance_percent"/>
+        <field name="utilization" optional="hide"/>
+        <field name="excess"/>
+        <field name="tolerance"/>
+        <field name="breach"/>
+        <field name="unplanned"/>
+        <field name="basis"/>
+        <field name="rate"/>
+        <field name="budget"/>
+        <field name="installed_value"/>
+        <field name="waste_value"/>
+        <field name="usage_value"/>
+        <field name="variance_value"/>
+        <field name="historical_basis"/>
+        <field name="historical_value"/>
+        <field name="historical_waste"/>
+
+      </list>
+    </field>
+  </record>
+  <record id="analysis_history" model="ir.ui.view">
+    <field name="name">gt.smc.report.history</field><field name="model">gt.smc.report</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="company_id" optional="hide"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="warehouse_id" optional="hide"/>
+        <field name="product_id"/>
+        <field name="category_id" optional="hide"/>
+        <field name="task_id"/>
+        <field name="uom_id"/>
+        <field name="scope" optional="hide"/>
+        <field name="currency_id" column_invisible="True"/>
+        <field name="reference"/>
+        <field name="transfer"/>
+        <field name="event_at"/>
+        <field name="observation" optional="hide"/>
+        <field name="approved_at" optional="hide"/>
+        <field name="posting_at" optional="hide"/>
+        <field name="plan_id"/>
+        <field name="responsible_id"/>
+        <field name="reviewer"/>
+        <field name="reason"/>
+        <field name="gross_installed" optional="hide"/>
+        <field name="installed_reversal" optional="hide"/>
+        <field name="installed"/>
+        <field name="gross_waste" optional="hide"/>
+        <field name="waste_reversal" optional="hide"/>
+        <field name="waste"/>
+        <field name="consumed"/>
+        <field name="historical_basis"/>
+        <field name="gross_waste_value"/>
+        <field name="reversed_waste_value"/>
+        <field name="historical_waste"/>
+        <field name="historical_value"/>
+        <button type="object" name="action_source" string="Open"/>
+      </list>
+    </field>
+  </record>
+  <record id="analysis_stock" model="ir.ui.view">
+    <field name="name">gt.smc.report.stock</field><field name="model">gt.smc.report</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="company_id" optional="hide"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="warehouse_id" optional="hide"/>
+        <field name="product_id"/>
+        <field name="category_id" optional="hide"/>
+        <field name="uom_id"/>
+        <field name="scope" optional="hide"/>
+        <field name="currency_id" column_invisible="True"/>
+        <field name="baseline"/>
+        <field name="opening"/>
+        <field name="issued"/>
+        <field name="installed"/>
+        <field name="waste"/>
+        <field name="consumed"/>
+        <field name="returned"/>
+        <field name="expected"/>
+        <field name="physical"/>
+        <field name="reserved" optional="hide"/>
+        <field name="available"/>
+        <field name="difference"/>
+        <field name="explained"/>
+        <field name="adjusted" optional="hide"/>
+        <field name="residual"/>
+        <field name="unresolved"/>
+        <field name="status"/>
+        <field name="reference"/>
+        <field name="event_at"/>
+        <field name="stage"/>
+        <field name="basis"/>
+        <field name="rate"/>
+        <field name="unused_value"/>
+        <field name="residual_value"/>
+
+      </list>
+    </field>
+  </record>
+  <record id="analysis_snapshot" model="ir.ui.view">
+    <field name="name">gt.smc.report.snapshot</field><field name="model">gt.smc.report</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="company_id" optional="hide"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="warehouse_id" optional="hide"/>
+        <field name="product_id"/>
+        <field name="category_id" optional="hide"/>
+        <field name="uom_id"/>
+        <field name="scope" optional="hide"/>
+        <field name="currency_id" column_invisible="True"/>
+        <field name="reference"/>
+        <field name="event_at"/>
+        <field name="stage"/>
+        <field name="reviewer"/>
+        <field name="baseline"/>
+        <field name="opening"/>
+        <field name="issued"/>
+        <field name="consumed"/>
+        <field name="returned"/>
+        <field name="expected"/>
+        <field name="physical"/>
+        <field name="difference"/>
+        <field name="explained"/>
+        <field name="residual"/>
+        <field name="count_difference"/>
+        <field name="unresolved"/>
+        <field name="status"/>
+        <button type="object" name="action_source" string="Open"/>
+      </list>
+    </field>
+  </record>
+  <record id="analysis_transfers" model="ir.ui.view">
+    <field name="name">gt.smc.report.transfers</field><field name="model">gt.smc.report</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="company_id" optional="hide"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="warehouse_id" optional="hide"/>
+        <field name="product_id"/>
+        <field name="category_id" optional="hide"/>
+        <field name="task_id"/>
+        <field name="uom_id"/>
+        <field name="scope" optional="hide"/>
+        <field name="currency_id" column_invisible="True"/>
+        <field name="reference"/>
+        <field name="status"/>
+        <field name="requested"/>
+        <field name="approved"/>
+        <field name="reserved" optional="hide"/>
+        <field name="completed"/>
+        <field name="remaining"/>
+        <field name="cancelled" optional="hide"/>
+        <field name="stage"/>
+        <field name="transfer"/>
+        <field name="event_at"/>
+        <field name="reason"/>
+        <button type="object" name="action_source" string="Open"/>
+      </list>
+    </field>
+  </record>
+  <record id="analysis_desk" model="ir.ui.view">
+    <field name="name">gt.smc.report.desk</field><field name="model">gt.smc.report</field>
+    <field name="arch" type="xml">
+      <list create="0" edit="0" delete="0">
+        <field name="company_id" optional="hide"/>
+        <field name="site_id"/>
+        <field name="project_id"/>
+        <field name="reference"/>
+        <field name="status"/>
+        <field name="responsible_id"/>
+        <field name="event_at"/>
+        <field name="waiting"/>
+        <field name="stage"/>
+        <field name="reviewer"/>
+        <field name="activities"/>
+        <field name="reason"/>
+        <button type="object" name="action_source" string="Open"/>
+      </list>
+    </field>
+  </record>
+  <record id="report_search" model="ir.ui.view">
+    <field name="name">gt.smc.report.search</field><field name="model">gt.smc.report</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="site_id"/><field name="reference"/><field name="product_id"/><field name="task_id"/><field name="reason"/><field name="stage"/><filter name="by_stage" string="Stage" context="{'group_by':'stage'}"/><filter name="by_product" string="Product" context="{'group_by':'product_id'}"/><filter name="by_site" string="Site" context="{'group_by':'site_id'}"/>
+      </search>
+    </field>
+  </record>
+  <record id="report_pivot" model="ir.ui.view">
+    <field name="name">gt.smc.report.pivot</field><field name="model">gt.smc.report</field>
+    <field name="arch" type="xml">
+      <pivot string="Report rows">
+        <field name="site_id"/>
+      </pivot>
+    </field>
+  </record>
+  <record id="report_graph" model="ir.ui.view">
+    <field name="name">gt.smc.report.graph</field><field name="model">gt.smc.report</field>
+    <field name="arch" type="xml">
+      <graph string="Report rows">
+        <field name="site_id"/>
+      </graph>
+    </field>
+  </record>
+<menuitem id="menu_approvals" name="Approvals" parent="menu_root" sequence="16"/>
+  <record id="dashboard" model="ir.actions.act_window">
+    <field name="name">Dashboard</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'comparison'}</field>
+  </record>
+  <menuitem id="menu_dashboard" name="Dashboard" parent="menu_root" action="dashboard" sequence="5"/>
+  <record id="open_comparison" model="ir.actions.act_window">
+    <field name="name">Material Consumption Analysis</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'comparison'}</field>
+  </record>
+  <menuitem id="menu_open_comparison" name="Material Consumption Analysis" parent="menu_reporting" action="open_comparison" sequence="5"/>
+  <record id="open_finance" model="ir.actions.act_window">
+    <field name="name">Material Usage Variance</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'finance'}</field>
+  </record>
+  <menuitem id="menu_open_finance" name="Material Usage Variance" parent="menu_reporting" action="open_finance" sequence="5" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller,gt_site_material_consumption.group_admin"/>
+  <record id="open_waste" model="ir.actions.act_window">
+    <field name="name">Wastage Analysis</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'waste'}</field>
+  </record>
+  <menuitem id="menu_open_waste" name="Wastage Analysis" parent="menu_reporting" action="open_waste" sequence="5"/>
+  <record id="open_stock" model="ir.actions.act_window">
+    <field name="name">Unused Material</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'stock'}</field>
+  </record>
+  <menuitem id="menu_open_stock" name="Unused Material" parent="menu_reporting" action="open_stock" sequence="5"/>
+  <record id="open_issue" model="ir.actions.act_window">
+    <field name="name">Material Issue Analysis</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'issue'}</field>
+  </record>
+  <menuitem id="menu_open_issue" name="Material Issue Analysis" parent="menu_reporting" action="open_issue" sequence="5"/>
+  <record id="open_return" model="ir.actions.act_window">
+    <field name="name">Material Return Analysis</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'return'}</field>
+  </record>
+  <menuitem id="menu_open_return" name="Material Return Analysis" parent="menu_reporting" action="open_return" sequence="5"/>
+  <record id="open_snapshot" model="ir.actions.act_window">
+    <field name="name">Reconciliation Analysis</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'snapshot'}</field>
+  </record>
+  <menuitem id="menu_open_snapshot" name="Reconciliation Analysis" parent="menu_reporting" action="open_snapshot" sequence="5"/>
+  <record id="open_desk" model="ir.actions.act_window">
+    <field name="name">Approval Desk</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'desk'}</field>
+  </record>
+  <menuitem id="menu_open_desk" name="Approval Desk" parent="menu_approvals" action="open_desk" sequence="5"/>
+  <record id="open_history" model="ir.actions.act_window">
+    <field name="name">Consumption History</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'history'}</field>
+  </record>
+  <menuitem id="menu_open_history" name="Consumption History" parent="menu_reporting" action="open_history" sequence="5"/>
+  <record id="open_excess" model="ir.actions.act_window">
+    <field name="name">Excess Consumption</field><field name="res_model">gt.smc.report.wizard</field>
+    <field name="view_mode">form</field><field name="context">{'default_report_type':'excess'}</field>
+  </record>
+  <menuitem id="menu_open_excess" name="Excess Consumption" parent="menu_reporting" action="open_excess" sequence="5"/>
+</odoo>
