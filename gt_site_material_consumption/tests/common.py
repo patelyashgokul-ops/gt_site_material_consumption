@@ -6,10 +6,16 @@ PREFIX = 'gt_site_material_consumption.'
 
 
 class SmcCase(TransactionCase):
+    company_currency = None
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.a = cls.env.company
+        if cls.company_currency:
+            currency = cls.env.ref(cls.company_currency)
+            currency.active = True
+            cls.a = cls.env['res.company'].create(dict(name='Test Construction Company', currency_id=currency.id))
         cls.b = cls.env['res.company'].create({'name': 'SMC Second Company'})
         cls.env = cls.env(context=dict(cls.env.context, allowed_company_ids=[cls.a.id]))
         cls.unit = cls.env.ref('uom.product_uom_unit')

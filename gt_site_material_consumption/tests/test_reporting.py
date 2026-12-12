@@ -34,6 +34,7 @@ class TestReporting(test_consumption.ConsumptionCase):
     remove = test_phase4.TestPhase4.remove
     rate = 400
     inventory_unit = 'Bags'
+    company_currency = 'base.INR'
 
     @classmethod
     def setUpClass(cls):
@@ -46,9 +47,6 @@ class TestReporting(test_consumption.ConsumptionCase):
 
     @classmethod
     def finish_issue(cls, picking):
-        currency = cls.env.ref('base.INR')
-        currency.active = True
-        cls.a.write(dict(currency_id=currency.id, name='Test Construction Company'))
         cls.project.name = 'Commercial Building Project'
         cls.site.name = 'Site A'
         cls.site.write(dict(return_picking_type_id=cls.warehouse.int_type_id.id,
