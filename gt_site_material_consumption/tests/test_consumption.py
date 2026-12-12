@@ -14,8 +14,7 @@ from . import test_issue
 C = fields.Command.create
 
 
-@tagged('post_install', '-at_install')
-class TestConsumption(SmcCase):
+class ConsumptionCase(SmcCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -73,6 +72,9 @@ class TestConsumption(SmcCase):
     def physical(self):
         return test_issue.TestMaterialIssue.stock(self, self.site.location_id)
 
+
+@tagged('post_install', '-at_install')
+class TestConsumption(ConsumptionCase):
     def test_A_combined(self):
         doc = self.review(300, 20)
         self.assertEqual(doc.state, 'approved')
