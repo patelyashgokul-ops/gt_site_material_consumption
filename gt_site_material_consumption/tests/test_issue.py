@@ -189,6 +189,12 @@ class TestMaterialIssue(SmcCase):
         for action in (picking.do_unreserve, picking.action_assign, picking.button_validate):
             with self.assertRaises(AccessError):
                 action()
+        with self.assertRaises(AccessError):
+            picking.move_ids.quantity = 5
+        with self.assertRaises(AccessError):
+            picking.move_line_ids.quantity = 5
+        with self.assertRaises(AccessError):
+            picking.move_line_ids.unlink()
         self.assertEqual(issue.line_ids.reserved_qty, 10)
         self.assertEqual(issue.line_ids.issued_qty, 0)
 
@@ -218,10 +224,14 @@ class TestMaterialIssue(SmcCase):
                 'location_dest_id': self.warehouse.lot_stock_id.id})]})
         picking.action_confirm()
         picking.action_assign()
+        self.assertEqual(picking.move_ids.quantity, 75)
         summary = self.env['gt.smc.site.stock'].with_user(self.engineer).search([('site_id', '=', self.site.id)])
         self.assertEqual(sum(summary.mapped('quantity')), 1200)
         self.assertEqual(sum(summary.mapped('reserved_quantity')), 75)
         self.assertEqual(sum(summary.mapped('available_quantity')), 1125)
+        picking.do_unreserve()
+        self.assertEqual(sum(summary.mapped('reserved_quantity')), 0)
+        self.assertEqual(sum(summary.mapped('available_quantity')), 1200)
 
     def test_negative_stock_and_overissue_rejected(self):
         self.receive(100)

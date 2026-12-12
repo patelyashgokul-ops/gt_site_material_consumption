@@ -159,6 +159,8 @@ class Move(models.Model):
     def write(self, vals):
         linked = self.filtered('gt_smc_issue_line_id')
         if not is_native():
+            if linked and {'quantity', 'picked', 'move_line_ids', 'lot_ids'} & vals.keys():
+                linked.gt_smc_issue_line_id.issue_id._stock_authorize()
             if 'gt_smc_issue_line_id' in vals or linked and {'product_id', 'company_id', 'uom_id', 'location_id', 'location_dest_id', 'picking_id', 'move_orig_ids', 'move_dest_ids', 'origin_returned_move_id', 'procure_method', 'restrict_partner_id', 'state', 'product_uom_qty'} & vals.keys():
                 raise UserError(_('Linked move authorization and demand are protected.'))
             if vals.get('picking_id') and self.env['stock.picking'].browse(vals['picking_id']).gt_smc_issue_id and not linked:
@@ -253,6 +255,8 @@ class MoveLine(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             move = self.env['stock.move'].browse(vals.get('move_id') or self.env.context.get('default_move_id'))
+            if not is_native() and move.gt_smc_issue_line_id:
+                move.gt_smc_issue_line_id.issue_id._stock_authorize()
             if move.gt_smc_issue_line_id and move.state in ('done', 'cancel'):
                 raise UserError(_('Tracking details cannot be added to completed issue moves.'))
         records = super().create(vals_list)
@@ -262,6 +266,10 @@ class MoveLine(models.Model):
     def write(self, vals):
         linked = self.filtered(lambda ml: ml.move_id.gt_smc_issue_line_id)
         target = self.env['stock.move'].browse(vals.get('move_id'))
+        if not is_native():
+            issues = (linked.move_id | target).gt_smc_issue_line_id.issue_id
+            if issues:
+                issues._stock_authorize()
         if target.gt_smc_issue_line_id and target.state in ('done', 'cancel'):
             raise UserError(_('Tracking details cannot be attached to completed issue moves.'))
         if not is_native() and linked and (any(ml.state in ('done', 'cancel') for ml in linked) or {'move_id', 'picking_id', 'product_id', 'company_id'} & vals.keys()):
@@ -271,8 +279,12 @@ class MoveLine(models.Model):
         return result
 
     def unlink(self):
-        if not is_native() and self.filtered(lambda ml: ml.move_id.gt_smc_issue_line_id and ml.state == 'done'):
-            raise UserError(_('Completed issue tracking history cannot be deleted.'))
+        if not is_native():
+            linked = self.filtered(lambda ml: ml.move_id.gt_smc_issue_line_id)
+            if linked:
+                linked.move_id.gt_smc_issue_line_id.issue_id._stock_authorize()
+                if any(ml.state == 'done' for ml in linked):
+                    raise UserError(_('Completed issue tracking history cannot be deleted.'))
         return super().unlink()
 
     def _action_done(self):

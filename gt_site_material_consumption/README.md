@@ -21,6 +21,11 @@ Assigned engineers, supervisors and managers create draft requests against an
 approved plan. Submission checks the currently effective approved baseline;
 approval checks it again under the site transaction lock. An independent assigned
 supervisor or manager may reduce submitted quantities and approve planned issues.
+In Draft, changing a requested quantity also updates the proposed approval.
+Returning to Draft resets review reductions. Reviewers can edit the approval
+column on submitted requests without changing the original request.
+Check Quantities flags discrepancies between stock movements and authorization.
+Negative remaining quantities stay visible for investigation.
 Unplanned lines require site permission, a line reason and independent manager
 approval. A manager cannot approve their own request. Approval creates no stock.
 

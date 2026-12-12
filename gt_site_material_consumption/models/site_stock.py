@@ -6,6 +6,14 @@ class SiteStock(models.Model):
     _description = 'Site Physical Inventory'
     _auto = False
     _rec_name = 'product_id'
+    # Flush pending ORM updates to the source tables before SQL view queries.
+    _depends = {
+        'stock.quant': ('company_id', 'location_id', 'product_id', 'lot_id', 'quantity', 'reserved_quantity'),
+        'gt.smc.site': ('location_id', 'company_id'),
+        'product.product': ('product_tmpl_id',),
+        'product.template': ('uom_id',),
+        'stock.lot': ('name',),
+    }
 
     site_id = fields.Many2one('gt.smc.site', readonly=True)
     company_id = fields.Many2one('res.company', readonly=True)
@@ -30,4 +38,16 @@ class SiteStock(models.Model):
             JOIN product_template t ON t.id = p.product_tmpl_id
             LEFT JOIN stock_lot lot ON lot.id = q.lot_id
         ''')
+
+
+class StockQuant(models.Model):
+    _inherit = 'stock.quant'
+
+    def write(self, vals):
+        result = super().write(vals)
+        # SQL view rows share quant IDs. _depends handles flushing, but it
+        # cannot refresh rows already read in the current ORM transaction.
+        if vals.keys() & set(SiteStock._depends['stock.quant']):
+            self.env['gt.smc.site.stock'].browse(self.ids).invalidate_recordset(flush=False)
+        return result
 
