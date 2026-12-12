@@ -33,7 +33,12 @@ def financial(env):
 
 
 def percent(numerator, denominator):
-    return f'{100 * numerator / denominator:.2f}%' if denominator else _('N/A')
+    return f'{100 * numerator / denominator:.2f}%' if denominator else 'N/A'
+
+
+def dashboard(env, **context):
+    return dict(type='ir.actions.act_window', name=env._('Material dashboard'),
+                res_model='gt.smc.report.wizard', views=[(False, 'form')], context=context)
 
 
 def net(row):
@@ -532,7 +537,7 @@ class Wizard(models.TransientModel):
 
     def action_reset(self):
         self.check_access('read')
-        return self.env.ref(PREFIX + 'dashboard').read()[0] | {'context': {}}
+        return dashboard(self.env)
 
     def action_print(self):
         self.ensure_one()
@@ -585,9 +590,7 @@ class Site(models.Model):
     def action_analysis(self):
         self.ensure_one()
         self.check_access('read')
-        action = self.env.ref(PREFIX + 'dashboard').read()[0]
-        action['context'] = dict(default_company_id=self.company_id.id, default_site_id=self.id)
-        return action
+        return dashboard(self.env, default_company_id=self.company_id.id, default_site_id=self.id)
 
 
 PDF_COLUMNS = {

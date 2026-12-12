@@ -35,6 +35,7 @@ class TestReporting(test_consumption.ConsumptionCase):
         cls.corrections = cls.env['gt.smc.adjustment'].with_user(cls.engineer)
         cls.recs = cls.env['gt.smc.reconciliation'].with_user(cls.controller)
         cls.controller.write({'group_ids': [fields.Command.link(cls.env.ref('base.group_allow_export').id)]})
+        cls.engineer.write({'group_ids': [fields.Command.link(cls.env.ref('base.group_allow_export').id)]})
 
     @classmethod
     def finish_issue(cls, picking):
@@ -194,3 +195,35 @@ class TestReporting(test_consumption.ConsumptionCase):
                     self.assertTrue(pdf.startswith(b'%PDF'))
                     (Path(__file__).resolve().parents[1] / '.test' / (kind + '.pdf')).write_bytes(pdf)
                     _logger.info('Statement %s generated in %.3fs', kind, perf_counter() - start)
+
+    def test_analysis_scale(self):
+        units = [self.unit, self.env.ref('uom.product_uom_kgm'), self.env.ref('uom.product_uom_meter')]
+        products = self.env['product.product'].create([
+            dict(name=f'Site material {i:03}', type='consu', is_storable=True, uom_id=units[i % 3].id)
+            for i in range(100)])
+        plan = self.revision(self.baseline)
+        plan.write({'line_ids': [C(dict(product_id=p.id, product_uom_id=p.uom_id.id,
+                                         planned_qty=100, budget_unit_rate=i)) for i, p in enumerate(products)]})
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        w = self.wizard()
+        def measure(label, fn):
+            start, sql = perf_counter(), self.env.cr.sql_log_count
+            value = fn()
+            _logger.info('SMC bench %s %.3fs %s SQL', label, perf_counter() - start,
+                         self.env.cr.sql_log_count - sql)
+            return value
+        self.assertEqual(measure('dashboard', lambda: w.material_rows), 101)
+        self.assertEqual(len(measure('comparison', lambda: w._rows('comparison'))), 101)
+        action = measure('finance-list', lambda: w.with_context(smc_card='finance').action_view())
+        report = w.env[action['res_model']]
+        self.assertEqual(report._read_group(action['domain'], [], ['budget:sum']), [(895000,)])
+        with self.assertRaises(UserError):
+            report._read_group(action['domain'], [], ['planned:sum'])
+        self.assertEqual(report._read_grouping_sets(action['domain'], [[]], ['budget:sum']), [[(895000,)]])
+        zero = report.search(action['domain'] + [('product_id', '=', products[0].id)])
+        self.assertEqual((zero.basis, zero.budget), ('available', 0))
+        measure('stock', lambda: w._rows('stock'))
+        w.product_id = products[0]
+        self.assertEqual(measure('filter', lambda: w.material_rows), 1)
+
