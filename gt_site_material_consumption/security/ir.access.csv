@@ -1,4 +1,81 @@
 id,name,model_id,group_id/id,operation,domain
+p4_gt_smc_return_company,p4_gt_smc_return_company,gt.smc.return,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_return_site,p4_gt_smc_return_site,gt.smc.return,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_return_user,p4_gt_smc_return_user,gt.smc.return,group_user,r,
+p4_gt_smc_return_engineer,p4_gt_smc_return_engineer,gt.smc.return,group_engineer,cru,
+p4_gt_smc_return_supervisor,p4_gt_smc_return_supervisor,gt.smc.return,group_supervisor,cru,
+p4_gt_smc_return_manager,p4_gt_smc_return_manager,gt.smc.return,group_manager,cru,
+p4_gt_smc_return_storekeeper,p4_gt_smc_return_storekeeper,gt.smc.return,group_storekeeper,ru,
+p4_gt_smc_return_line_company,p4_gt_smc_return_line_company,gt.smc.return.line,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_return_line_site,p4_gt_smc_return_line_site,gt.smc.return.line,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_return_line_user,p4_gt_smc_return_line_user,gt.smc.return.line,group_user,r,
+p4_gt_smc_return_line_engineer,p4_gt_smc_return_line_engineer,gt.smc.return.line,group_engineer,crud,
+p4_gt_smc_return_line_supervisor,p4_gt_smc_return_line_supervisor,gt.smc.return.line,group_supervisor,crud,
+p4_gt_smc_return_line_manager,p4_gt_smc_return_line_manager,gt.smc.return.line,group_manager,crud,
+p4_gt_smc_return_allocation_company,p4_gt_smc_return_allocation_company,gt.smc.return.allocation,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_return_allocation_site,p4_gt_smc_return_allocation_site,gt.smc.return.allocation,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_return_allocation_user,p4_gt_smc_return_allocation_user,gt.smc.return.allocation,group_user,r,
+p4_gt_smc_return_allocation_engineer,p4_gt_smc_return_allocation_engineer,gt.smc.return.allocation,group_engineer,crud,
+p4_gt_smc_return_allocation_supervisor,p4_gt_smc_return_allocation_supervisor,gt.smc.return.allocation,group_supervisor,crud,
+p4_gt_smc_return_allocation_manager,p4_gt_smc_return_allocation_manager,gt.smc.return.allocation,group_manager,crud,
+p4_gt_smc_adjustment_company,p4_gt_smc_adjustment_company,gt.smc.adjustment,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_adjustment_site,p4_gt_smc_adjustment_site,gt.smc.adjustment,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_adjustment_user,p4_gt_smc_adjustment_user,gt.smc.adjustment,group_user,r,
+p4_gt_smc_adjustment_engineer,p4_gt_smc_adjustment_engineer,gt.smc.adjustment,group_engineer,cru,
+p4_gt_smc_adjustment_supervisor,p4_gt_smc_adjustment_supervisor,gt.smc.adjustment,group_supervisor,cru,
+p4_gt_smc_adjustment_controller,p4_gt_smc_adjustment_controller,gt.smc.adjustment,group_controller,cru,
+p4_gt_smc_adjustment_manager,p4_gt_smc_adjustment_manager,gt.smc.adjustment,group_manager,cru,
+p4_gt_smc_adjustment_storekeeper,p4_gt_smc_adjustment_storekeeper,gt.smc.adjustment,group_storekeeper,ru,
+p4_gt_smc_adjustment_line_company,p4_gt_smc_adjustment_line_company,gt.smc.adjustment.line,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_adjustment_line_site,p4_gt_smc_adjustment_line_site,gt.smc.adjustment.line,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_adjustment_line_user,p4_gt_smc_adjustment_line_user,gt.smc.adjustment.line,group_user,r,
+p4_gt_smc_adjustment_line_engineer,p4_gt_smc_adjustment_line_engineer,gt.smc.adjustment.line,group_engineer,crud,
+p4_gt_smc_adjustment_line_supervisor,p4_gt_smc_adjustment_line_supervisor,gt.smc.adjustment.line,group_supervisor,crud,
+p4_gt_smc_adjustment_line_controller,p4_gt_smc_adjustment_line_controller,gt.smc.adjustment.line,group_controller,crud,
+p4_gt_smc_adjustment_line_manager,p4_gt_smc_adjustment_line_manager,gt.smc.adjustment.line,group_manager,crud,
+p4_gt_smc_opening_company,p4_gt_smc_opening_company,gt.smc.opening,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_opening_site,p4_gt_smc_opening_site,gt.smc.opening,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_opening_user,p4_gt_smc_opening_user,gt.smc.opening,group_user,r,
+p4_gt_smc_opening_controller,p4_gt_smc_opening_controller,gt.smc.opening,group_controller,cru,
+p4_gt_smc_opening_supervisor,p4_gt_smc_opening_supervisor,gt.smc.opening,group_supervisor,cru,
+p4_gt_smc_opening_engineer,p4_gt_smc_opening_engineer,gt.smc.opening,group_engineer,cru,
+p4_gt_smc_opening_manager,p4_gt_smc_opening_manager,gt.smc.opening,group_manager,cru,
+p4_gt_smc_opening_line_company,p4_gt_smc_opening_line_company,gt.smc.opening.line,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_opening_line_site,p4_gt_smc_opening_line_site,gt.smc.opening.line,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_opening_line_user,p4_gt_smc_opening_line_user,gt.smc.opening.line,group_user,r,
+p4_gt_smc_reconciliation_company,p4_gt_smc_reconciliation_company,gt.smc.reconciliation,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_reconciliation_site,p4_gt_smc_reconciliation_site,gt.smc.reconciliation,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_reconciliation_user,p4_gt_smc_reconciliation_user,gt.smc.reconciliation,group_user,r,
+p4_gt_smc_reconciliation_controller,p4_gt_smc_reconciliation_controller,gt.smc.reconciliation,group_controller,cru,
+p4_gt_smc_reconciliation_manager,p4_gt_smc_reconciliation_manager,gt.smc.reconciliation,group_manager,cru,
+p4_gt_smc_reconciliation_line_company,p4_gt_smc_reconciliation_line_company,gt.smc.reconciliation.line,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_reconciliation_line_site,p4_gt_smc_reconciliation_line_site,gt.smc.reconciliation.line,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_reconciliation_line_user,p4_gt_smc_reconciliation_line_user,gt.smc.reconciliation.line,group_user,r,
+p4_gt_smc_reconciliation_line_controller,p4_gt_smc_reconciliation_line_controller,gt.smc.reconciliation.line,group_controller,ru,
+p4_gt_smc_reconciliation_line_manager,p4_gt_smc_reconciliation_line_manager,gt.smc.reconciliation.line,group_manager,ru,
+p4_gt_smc_reversal_source_company,p4_gt_smc_reversal_source_company,gt.smc.reversal.source,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_reversal_source_site,p4_gt_smc_reversal_source_site,gt.smc.reversal.source,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_reversal_source_user,p4_gt_smc_reversal_source_user,gt.smc.reversal.source,group_user,r,
+p4_gt_smc_movement_review_company,p4_gt_smc_movement_review_company,gt.smc.movement.review,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_movement_review_site,p4_gt_smc_movement_review_site,gt.smc.movement.review,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_movement_review_user,p4_gt_smc_movement_review_user,gt.smc.movement.review,group_user,r,
+p4_gt_smc_movement_review_controller,p4_gt_smc_movement_review_controller,gt.smc.movement.review,group_controller,cru,
+p4_gt_smc_movement_review_manager,p4_gt_smc_movement_review_manager,gt.smc.movement.review,group_manager,cru,
+p4_gt_smc_evidence_company,p4_gt_smc_evidence_company,gt.smc.evidence,,crud,"[('company_id','in',company_ids)]"
+p4_gt_smc_evidence_site,p4_gt_smc_evidence_site,gt.smc.evidence,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|','|','|','|',('site_id.manager_id','=',user.id),('site_id.reconciliation_manager_id','=',user.id),('site_id.supervisor_ids','in',[user.id]),('site_id.engineer_ids','in',[user.id]),('site_id.storekeeper_ids','in',[user.id])]"
+p4_gt_smc_evidence_user,p4_gt_smc_evidence_user,gt.smc.evidence,group_user,r,
+p4_gt_smc_evidence_engineer,p4_gt_smc_evidence_engineer,gt.smc.evidence,group_engineer,cr,
+p4_gt_smc_evidence_supervisor,p4_gt_smc_evidence_supervisor,gt.smc.evidence,group_supervisor,cr,
+p4_gt_smc_evidence_manager,p4_gt_smc_evidence_manager,gt.smc.evidence,group_manager,cr,
+p4_gt_smc_evidence_controller,p4_gt_smc_evidence_controller,gt.smc.evidence,group_controller,cr,
+p4_gt_smc_decision_manager,p4_gt_smc_decision_manager,gt.smc.decision,group_manager,crud,
+p4_gt_smc_decision_supervisor,p4_gt_smc_decision_supervisor,gt.smc.decision,group_supervisor,crud,
+p4_stock_picking_return,p4_stock_picking_return,stock.picking,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|',('gt_smc_return_id','=',False)] + ['|','|','|','|',('gt_smc_return_id.site_id.manager_id','=',user.id),('gt_smc_return_id.site_id.reconciliation_manager_id','=',user.id),('gt_smc_return_id.site_id.supervisor_ids','in',[user.id]),('gt_smc_return_id.site_id.engineer_ids','in',[user.id]),('gt_smc_return_id.site_id.storekeeper_ids','in',[user.id])]"
+p4_stock_picking_adjustment,p4_stock_picking_adjustment,stock.picking,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|',('gt_smc_adjustment_id','=',False)] + ['|','|','|','|',('gt_smc_adjustment_id.site_id.manager_id','=',user.id),('gt_smc_adjustment_id.site_id.reconciliation_manager_id','=',user.id),('gt_smc_adjustment_id.site_id.supervisor_ids','in',[user.id]),('gt_smc_adjustment_id.site_id.engineer_ids','in',[user.id]),('gt_smc_adjustment_id.site_id.storekeeper_ids','in',[user.id])]"
+p4_stock_move_return,p4_stock_move_return,stock.move,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|',('picking_id.gt_smc_return_id','=',False)] + ['|','|','|','|',('picking_id.gt_smc_return_id.site_id.manager_id','=',user.id),('picking_id.gt_smc_return_id.site_id.reconciliation_manager_id','=',user.id),('picking_id.gt_smc_return_id.site_id.supervisor_ids','in',[user.id]),('picking_id.gt_smc_return_id.site_id.engineer_ids','in',[user.id]),('picking_id.gt_smc_return_id.site_id.storekeeper_ids','in',[user.id])]"
+p4_stock_move_adjustment,p4_stock_move_adjustment,stock.move,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|',('picking_id.gt_smc_adjustment_id','=',False)] + ['|','|','|','|',('picking_id.gt_smc_adjustment_id.site_id.manager_id','=',user.id),('picking_id.gt_smc_adjustment_id.site_id.reconciliation_manager_id','=',user.id),('picking_id.gt_smc_adjustment_id.site_id.supervisor_ids','in',[user.id]),('picking_id.gt_smc_adjustment_id.site_id.engineer_ids','in',[user.id]),('picking_id.gt_smc_adjustment_id.site_id.storekeeper_ids','in',[user.id])]"
+p4_stock_move_line_return,p4_stock_move_line_return,stock.move.line,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|',('picking_id.gt_smc_return_id','=',False)] + ['|','|','|','|',('picking_id.gt_smc_return_id.site_id.manager_id','=',user.id),('picking_id.gt_smc_return_id.site_id.reconciliation_manager_id','=',user.id),('picking_id.gt_smc_return_id.site_id.supervisor_ids','in',[user.id]),('picking_id.gt_smc_return_id.site_id.engineer_ids','in',[user.id]),('picking_id.gt_smc_return_id.site_id.storekeeper_ids','in',[user.id])]"
+p4_stock_move_line_adjustment,p4_stock_move_line_adjustment,stock.move.line,,crud,"[(1,'=',1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|',('picking_id.gt_smc_adjustment_id','=',False)] + ['|','|','|','|',('picking_id.gt_smc_adjustment_id.site_id.manager_id','=',user.id),('picking_id.gt_smc_adjustment_id.site_id.reconciliation_manager_id','=',user.id),('picking_id.gt_smc_adjustment_id.site_id.supervisor_ids','in',[user.id]),('picking_id.gt_smc_adjustment_id.site_id.engineer_ids','in',[user.id]),('picking_id.gt_smc_adjustment_id.site_id.storekeeper_ids','in',[user.id])]"
 restrict_site_company,gt.smc.site.company,gt.smc.site,,crud,"[('company_id', 'in', company_ids)]"
 restrict_site_assignment,gt.smc.site.assignment,gt.smc.site,,r,"[(1, '=', 1)] if user.has_group('gt_site_material_consumption.group_admin') or user.has_group('gt_site_material_consumption.group_controller') else ['|', '|', '|', ('manager_id', '=', user.id), ('engineer_ids', 'in', [user.id]), ('supervisor_ids', 'in', [user.id]), ('storekeeper_ids', 'in', [user.id])]"
 restrict_site_assignment_mutation,gt.smc.site.assignment.mutation,gt.smc.site,,cud,"[(1, '=', 1)] if user.has_group('gt_site_material_consumption.group_admin') else ['|', '|', '|', ('manager_id', '=', user.id), ('engineer_ids', 'in', [user.id]), ('supervisor_ids', 'in', [user.id]), ('storekeeper_ids', 'in', [user.id])]"

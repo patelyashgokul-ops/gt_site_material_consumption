@@ -15,3 +15,9 @@ from . import consumption_line
 from . import consumption
 from . import consumption_history
 from . import consumption_stock
+from . import control
+from . import control_site
+from . import material_return
+from . import return_stock
+from . import adjustment
+from . import reconciliation

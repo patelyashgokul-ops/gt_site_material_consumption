@@ -384,6 +384,7 @@ class Decision(models.TransientModel):
     adjustment_id = relation('adjustment')
     reconciliation_id = relation('reconciliation')
     site_id = relation('site')
+    review_id = relation('movement.review')
     mode = fields.Selection([(k, k.replace('_', ' ').title()) for k in (
         'reject', 'cancel', 'close_partial', 'close_exceptions', 'reopen')], required=True)
     reason = fields.Text(required=True)
@@ -391,7 +392,7 @@ class Decision(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         self.check_access('read')
-        for key in ('return_id', 'adjustment_id', 'opening_id', 'reconciliation_id', 'site_id'):
+        for key in ('return_id', 'adjustment_id', 'opening_id', 'reconciliation_id', 'site_id', 'review_id'):
             if self[key]:
                 getattr(self[key], 'action_' + self.mode)(self.reason)
                 return {'type': 'ir.actions.act_window_close'}

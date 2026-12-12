@@ -183,7 +183,7 @@ class ReturnLine(models.Model):
     product_uom_id = fields.Many2one('uom.uom', required=True, ondelete='restrict')
     normalized_uom_id = fields.Many2one(related='product_id.uom_id', store=True)
     original_issue_line_id = relation('issue.line', check_company=True,
-        domain="[('site_id','=',site_id), ('product_id','=',product_id), ('normalized_issued_qty','>',0)]")
+        domain="[('site_id','=',site_id), ('product_id','=',product_id), ('issue_id.state','in',['issued','partially_issued','closed_partial'])]")
     original_stock_move_id = fields.Many2one('stock.move', ondelete='restrict', check_company=True,
         domain="[('state','=','done'), ('gt_smc_issue_line_id','=',original_issue_line_id)]")
     requested_qty = measure(required=True)
