@@ -120,7 +120,7 @@ supersession; business methods never commit. Serialization errors may require
 standard Odoo transaction retry. Revision numbers are site-scoped; sequence
 references use company-specific ir.sequence provisioned under an advisory lock.
 
-Future integrations must track requested issue, completed issue, pending
+Phase 2 implements material issues. Future integrations must continue to track requested issue, completed issue, pending
 consumption, approved consumption, completed inventory consumption and completed
 returns separately. Standard completed stock moves are the inventory truth.
 In this installed Odoo 20 source: stock.move uses product_uom_qty for demand,

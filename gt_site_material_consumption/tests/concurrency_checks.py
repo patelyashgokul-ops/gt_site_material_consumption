@@ -18,9 +18,10 @@ with registry.cursor() as cr:
     groups=env.ref(P+'group_manager')|env.ref(P+'group_supervisor')
     users=env['res.users'].create([{'name':'SMC Race '+str(i),'login':f'smc_race_{stamp}_{i}','company_id':company.id,'company_ids':[fields.Command.set(company.ids)],'group_ids':[fields.Command.set(groups.ids)]} for i in range(3)])
     warehouse=env['stock.warehouse'].search([('company_id','=',company.id)],limit=1)
+    warehouse.int_type_id.active=True
     project=env['project.project'].create({'name':'SMC Race '+stamp,'company_id':company.id,'privacy_visibility':'employees'})
     location=env['stock.location'].create({'name':'SMC Race '+stamp,'company_id':company.id,'usage':'internal','location_id':warehouse.view_location_id.id})
-    site=env['gt.smc.site'].with_user(users[0]).create({'name':'SMC Race','code':'RACE'+stamp,'company_id':company.id,'project_id':project.id,'warehouse_id':warehouse.id,'location_id':location.id,'manager_id':users[0].id,'supervisor_ids':[fields.Command.set(users[1:].ids)]})
+    site=env['gt.smc.site'].with_user(users[0]).create({'name':'SMC Race','code':'RACE'+stamp,'company_id':company.id,'project_id':project.id,'warehouse_id':warehouse.id,'location_id':location.id,'manager_id':users[0].id,'supervisor_ids':[fields.Command.set(users[1:].ids)],'source_location_id':warehouse.lot_stock_id.id,'issue_picking_type_id':warehouse.int_type_id.id})
     site.action_activate()
     product=env['product.product'].create({'name':'SMC Race Material','type':'consu','is_storable':True})
     plan=env['gt.smc.plan'].with_user(users[0]).create({'site_id':site.id,'company_id':company.id,'line_ids':[fields.Command.create({'product_id':product.id,'product_uom_id':product.uom_id.id,'planned_qty':10,'budget_unit_rate':2})]})

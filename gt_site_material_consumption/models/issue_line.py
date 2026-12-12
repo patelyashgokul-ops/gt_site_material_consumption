@@ -88,6 +88,10 @@ class IssueLine(models.Model):
         for line in self:
             key = (line.site_id.id, line.product_id.id, line.task_id.id)
             base, unit = line.normalized_uom_id, line.product_uom_id
+            if not base or not unit:
+                line.available_qty = line.cumulative_gross_qty = line.outstanding_approved_qty = 0
+                line.planned_qty = line.over_plan_qty = 0
+                continue
             eligible = sum(q - r for loc, product, q, r in quants if product == line.product_id and loc._child_of(line.issue_id.source_location_id) and loc.company_id == line.company_id)
             line.available_qty = base._compute_quantity(max(0, eligible), unit, round=False)
             line.cumulative_gross_qty = base._compute_quantity(gross.get(key, 0), unit, round=False)
