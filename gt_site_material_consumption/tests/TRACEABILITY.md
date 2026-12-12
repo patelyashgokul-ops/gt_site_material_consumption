@@ -10,15 +10,15 @@ Unspecified criteria retain the earlier matrix's wording pending the original sp
 
 | ID | Requirement | Status | Implementation | Tests, observed result and remaining work |
 |---|---|---|---|---|
-| AC-01 | Full criterion wording pending | NOT TESTED | — | No authoritative wording in the supplied matrix. No pass attributed. |
+| AC-01 | Fresh installation and metadata (provisional Phase 1 label) | NOT TESTED | __manifest__.py | Related checks passed in T01 and clean installation. Original criterion wording unavailable. |
 | AC-02 | Company-specific site configuration | PASS | site.py, master_data.py, site_inventory.py | P4-T01–03, T40 and T113–115. |
 | AC-03 | Project and task consistency | PASS | site.py, master_data.py, site_inventory.py | Earlier project and task checks plus P4-T54–56 and T79–81. |
 | AC-04 | Dedicated site location integrity | PASS | site.py, master_data.py, site_inventory.py | Phase 1 hierarchy and P4-T01–03, T33, T123–133. |
 | AC-05 | Compatible product UoM | PASS | plan_line.py, issue_line.py, consumption_line.py | Phase 1/2 regressions plus T13, T18, T64 and P4-T08. |
 | AC-06 | Valid material quantities | PASS | plan_line.py, issue_line.py, consumption_line.py | P4-T06–09, T13–15, T46–52. |
-| AC-07 | Full criterion wording pending | NOT TESTED | — | No authoritative wording in the supplied matrix. No pass attributed. |
-| AC-08 | Full criterion wording pending | NOT TESTED | — | No authoritative wording in the supplied matrix. No pass attributed. |
-| AC-09 | Full criterion wording pending | NOT TESTED | — | No authoritative wording in the supplied matrix. No pass attributed. |
+| AC-07 | Inventory-tracked products (provisional Phase 1 label) | NOT TESTED | plan_line.py | Related checks passed in T15 product validation. Original criterion wording unavailable. |
+| AC-08 | Compatible units and exact normalization (provisional Phase 1 label) | NOT TESTED | plan_line.py | Related checks passed in T16 and T17. Original criterion wording unavailable. |
+| AC-09 | Rate conversion and currency totals (provisional Phase 1 label) | NOT TESTED | plan_line.py, plan.py | Related checks passed in T14, T18, T21 and test_normalized_fractional_rate. Original criterion wording unavailable. |
 | AC-10 | Standard stock issue creation | PASS | issue.py, issue_line.py, issue_stock.py | T99 and scenario A. |
 | AC-11 | Partial stock operation handling | PASS | issue.py, issue_line.py, issue_stock.py | Phase 2 issues and P4-T21–25. P5 test_workflow covers a fully reserved 800/400 backorder. |
 | AC-12 | Only completed quantities counted | PASS | issue.py, issue_line.py, issue_stock.py | P4-T20–24, T68, T74–80, T84–90. P5 test_workflow and test_revision. |

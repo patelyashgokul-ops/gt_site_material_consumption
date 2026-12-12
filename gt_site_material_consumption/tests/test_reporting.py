@@ -335,6 +335,22 @@ class TestReporting(test_consumption.ConsumptionCase, HttpCase):
         w.product_id = products[0]
         self.assertEqual(measure('filter', lambda: w.material_rows), 1)
 
+        # Reuse the inventory catalogue on several sites without duplicating stock.
+        for _ in range(4):
+            site = self.new_site(reconciliation_manager_id=self.controller.id)
+            site.action_activate()
+            extra = self.plan(site_id=site.id, line_ids=[
+                C(dict(product_id=p.id, product_uom_id=p.uom_id.id, planned_qty=100,
+                       budget_unit_rate=i)) for i, p in enumerate(products)])
+            extra.action_submit()
+            extra.with_user(self.approver).action_approve()
+        portfolio = self.wizard(site_id=False, project_id=self.project.id)
+        data = measure('five-site-comparison', lambda: portfolio._rows('comparison'))
+        self.assertEqual(len(data), 501)
+        self.assertEqual(len({r['site_id'] for r in data}), 5)
+        self.assertEqual(measure('five-site-dashboard', lambda: portfolio.budget), 2875000)
+        self.assertEqual(portfolio.active_sites, 5)
+
 
     def test_external_and_reversal(self):
         posted = self.post(self.review(100, 30))
