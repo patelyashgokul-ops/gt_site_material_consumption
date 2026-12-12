@@ -4,3 +4,9 @@ from . import plan
 from . import plan_line
 from . import master_data
 from . import role_assignment
+from . import issue
+from . import issue_line
+from . import issue_stock
+from . import issue_audit
+from . import site_inventory
+from . import site_stock

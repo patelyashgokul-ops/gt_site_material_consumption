@@ -1,0 +1,253 @@
+"""Real native stock execution and role-specific authorization regression tests."""
+from odoo import fields
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tests import tagged
+from .common import SmcCase
+
+
+@tagged('post_install', '-at_install')
+class TestMaterialIssue(SmcCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        group = cls.env.ref('stock.group_stock_user')
+        (cls.storekeeper | cls.approver | cls.manager).write({'group_ids': [fields.Command.link(group.id)]})
+
+    def issue(self, qty=500, **line_overrides):
+        plan = self.approved()
+        vals = {'plan_line_id': plan.line_ids.id, 'product_id': self.product.id,
+                'product_uom_id': self.unit.id, 'requested_qty': qty}
+        vals.update(line_overrides)
+        return self.env['gt.smc.issue'].with_user(self.engineer).create({
+            'site_id': self.site.id, 'company_id': self.a.id, 'plan_id': plan.id,
+            'line_ids': [fields.Command.create(vals)]})
+
+    def authorized(self, qty=500, **overrides):
+        issue = self.issue(qty, **overrides)
+        issue.action_submit()
+        issue.with_user(self.approver).action_approve()
+        return issue
+
+    def receive(self, qty, product=None, lot=None):
+        product = product or self.product
+        picking = self.env['stock.picking'].create({
+            'picking_type_id': self.warehouse.in_type_id.id,
+            'location_id': self.env.ref('stock.stock_location_suppliers').id,
+            'location_dest_id': self.warehouse.lot_stock_id.id,
+            'move_ids': [fields.Command.create({'product_id': product.id,
+                'uom_id': product.uom_id.id, 'product_uom_qty': qty,
+                'location_id': self.env.ref('stock.stock_location_suppliers').id,
+                'location_dest_id': self.warehouse.lot_stock_id.id})]})
+        picking.action_confirm()
+        if lot:
+            self.env['stock.move.line'].create({'move_id': picking.move_ids.id,
+                'picking_id': picking.id, 'product_id': product.id, 'uom_id': product.uom_id.id,
+                'quantity': qty, 'lot_id': lot.id, 'location_id': picking.location_id.id,
+                'location_dest_id': picking.location_dest_id.id})
+        else:
+            picking.move_ids.quantity = qty
+        picking.move_ids.picked = True
+        picking.button_validate()
+
+    def transfer(self, issue):
+        issue.with_user(self.storekeeper).action_create_transfer()
+        return issue.with_user(self.storekeeper).picking_ids
+
+    def complete(self, picking, qty=None):
+        if qty is not None:
+            picking.move_ids.quantity = qty
+        picking.move_ids.picked = True
+        result = picking.button_validate()
+        if isinstance(result, dict) and result.get('res_model') == 'stock.backorder.confirmation':
+            self.env['stock.backorder.confirmation'].with_user(picking.env.user).with_context(result['context']).create({}).process()
+        return result
+
+    def stock(self, location):
+        return sum(self.env['stock.quant'].search([('product_id', '=', self.product.id), ('location_id', '=', location.id)]).mapped('quantity'))
+
+    def test_full_issue_and_physical_stock(self):
+        self.receive(2000)
+        issue = self.authorized()
+        self.assertFalse(issue.sudo().picking_ids)
+        picking = self.transfer(issue)
+        self.assertEqual(issue.line_ids.reserved_qty, 500)
+        self.assertEqual(issue.line_ids.issued_qty, 0)
+        self.complete(picking)
+        self.assertEqual(issue.state, 'issued')
+        self.assertEqual(issue.line_ids.issued_qty, 500)
+        self.assertEqual(self.stock(self.warehouse.lot_stock_id), 1500)
+        self.assertEqual(self.stock(self.site.location_id), 500)
+        self.assertEqual(issue.line_ids.remaining_qty, 0)
+        self.assertEqual(issue.line_ids.over_plan_qty, 498)
+        self.assertEqual(issue.first_issue_date, issue.last_issue_date)
+        self.assertTrue(self.env['gt.smc.site.stock'].with_user(self.engineer).search([('site_id', '=', self.site.id)]))
+
+    def test_partial_native_wizard_and_backorder(self):
+        self.receive(300)
+        issue = self.authorized()
+        picking = self.transfer(issue)
+        self.assertEqual(issue.line_ids.reserved_qty, 300)
+        picking.move_ids.picked = True
+        result = picking.button_validate()
+        self.assertIsInstance(result, dict)
+        self.assertEqual(result.get('res_model'), 'stock.backorder.confirmation')
+        self.assertEqual(issue.line_ids.issued_qty, 0)
+        self.env['stock.backorder.confirmation'].with_user(self.storekeeper).with_context(result['context']).create({}).process()
+        self.assertEqual(issue.state, 'partially_issued')
+        self.assertEqual(issue.line_ids.issued_qty, 300)
+        self.assertEqual(issue.line_ids.remaining_qty, 200)
+        backorder = picking.backorder_ids
+        self.assertEqual(backorder.gt_smc_issue_id, issue)
+        self.assertEqual(backorder.move_ids.gt_smc_issue_line_id, issue.line_ids)
+        self.assertFalse(backorder.gt_smc_original_issue_id)
+        self.receive(200)
+        backorder.action_assign()
+        self.complete(backorder)
+        self.assertEqual(issue.line_ids.issued_qty, 500)
+        self.assertEqual(issue.state, 'issued')
+
+    def test_partial_closure(self):
+        self.receive(700)
+        issue = self.authorized(1000)
+        picking = self.transfer(issue)
+        self.complete(picking)
+        picking.backorder_ids.action_cancel()
+        self.assertEqual(issue.state, 'partially_issued')
+        self.assertEqual(issue.line_ids.cancelled_qty, 300)
+        self.assertEqual(issue.line_ids.remaining_qty, 0)
+        issue.with_user(self.approver).action_close_partial('Remaining material no longer required')
+        self.assertEqual(issue.state, 'closed_partial')
+        self.assertEqual(issue.line_ids.issued_qty, 700)
+        with self.assertRaises(UserError):
+            issue.with_user(self.approver).action_cancel('Invalid full cancellation')
+
+    def test_idempotent_transfer_and_cancelled_original(self):
+        issue = self.authorized()
+        self.transfer(issue)
+        self.transfer(issue)
+        self.assertEqual(len(issue.sudo().picking_ids), 1)
+        issue.with_user(self.storekeeper).picking_ids.action_cancel()
+        self.transfer(issue)
+        self.assertEqual(len(issue.sudo().picking_ids), 1)
+        self.assertEqual(issue.sudo().picking_ids.state, 'cancel')
+
+    def test_review_permissions_and_reduction(self):
+        issue = self.issue()
+        with self.assertRaises(UserError):
+            issue.write({'state': 'approved'})
+        issue.action_submit()
+        with self.assertRaises(AccessError):
+            issue.action_approve()
+        with self.assertRaises((AccessError, UserError)):
+            issue.with_user(self.storekeeper).line_ids.write({'approved_qty': 300})
+        issue.with_user(self.supervisor).line_ids.write({'approved_qty': 300})
+        issue.with_user(self.supervisor).action_approve()
+        self.assertEqual(issue.line_ids.approved_qty, 300)
+        with self.assertRaises(UserError):
+            issue.line_ids.write({'requested_qty': 600})
+
+    def test_negative_stock_and_overissue_rejected(self):
+        self.receive(100)
+        issue = self.authorized()
+        picking = self.transfer(issue)
+        picking.move_ids.quantity = 200
+        picking.move_ids.picked = True
+        with self.assertRaises(UserError):
+            picking.with_context(skip_backorder=True).button_validate()
+        self.assertEqual(issue.line_ids.issued_qty, 0)
+        self.assertEqual(self.stock(self.site.location_id), 0)
+        picking.move_ids.quantity = 501
+        with self.assertRaises(UserError):
+            picking.with_context(skip_backorder=True).button_validate()
+
+    def test_inventory_identity_rpc_and_copy(self):
+        issue = self.authorized()
+        picking = self.transfer(issue)
+        for vals in ({'gt_smc_issue_id': False}, {'location_dest_id': self.warehouse.lot_stock_id.id}):
+            with self.assertRaises(UserError):
+                picking.write(vals)
+        with self.assertRaises(UserError):
+            picking.move_ids.write({'gt_smc_issue_line_id': False})
+        with self.assertRaises(UserError):
+            picking.move_ids.write({'product_uom_qty': 900})
+        duplicate = picking.copy()
+        self.assertFalse(duplicate.gt_smc_issue_id)
+        self.assertFalse(duplicate.move_ids.gt_smc_issue_line_id)
+        with self.assertRaises(UserError):
+            self.env['stock.picking'].with_context(default_gt_smc_issue_id=issue.id).create({'picking_type_id': self.warehouse.int_type_id.id})
+
+    def test_unplanned_manager_only(self):
+        self.site.write({'allow_unplanned_issue': True})
+        issue = self.issue(is_unplanned=True, plan_line_id=False, unplanned_reason='Additional site safety material')
+        issue.action_submit()
+        with self.assertRaises(AccessError):
+            issue.with_user(self.supervisor).action_approve()
+        issue.with_user(self.approver).action_approve()
+        self.assertTrue(issue.has_unplanned)
+
+    def test_quantity_normalization(self):
+        self.receive(24)
+        issue = self.authorized(2, product_uom_id=self.dozen.id)
+        self.assertEqual(issue.line_ids.normalized_approved_qty, 24)
+        self.complete(self.transfer(issue))
+        self.assertEqual(issue.line_ids.issued_qty, 2)
+        self.assertEqual(issue.line_ids.normalized_issued_qty, 24)
+
+    def test_stale_baseline(self):
+        issue = self.issue()
+        issue.action_submit()
+        revision = self.revision(issue.plan_id)
+        revision.action_submit()
+        revision.with_user(self.approver).action_approve()
+        with self.assertRaises(UserError):
+            issue.with_user(self.approver).action_approve()
+        issue.action_reset_draft()
+        issue.line_ids.unlink()
+        issue.write({'plan_id': revision.id})
+
+    def test_lot_issue_native(self):
+        self.product.tracking = 'lot'
+        lot = self.env['stock.lot'].create({'name': 'SMC LOT', 'product_id': self.product.id, 'company_id': self.a.id})
+        self.receive(10, lot=lot)
+        issue = self.authorized(10)
+        picking = self.transfer(issue)
+        self.assertEqual(picking.move_line_ids.lot_id, lot)
+        self.complete(picking)
+        self.assertEqual(issue.line_ids.issued_qty, 10)
+
+    def test_serial_issue_native(self):
+        self.product.tracking = 'serial'
+        lot = self.env['stock.lot'].create({'name': 'SMC SERIAL', 'product_id': self.product.id, 'company_id': self.a.id})
+        self.receive(1, lot=lot)
+        issue = self.authorized(1)
+        self.complete(self.transfer(issue))
+        self.assertEqual(issue.state, 'issued')
+
+    def test_site_configuration_and_history(self):
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.site.write({'source_location_id': self.warehouse.view_location_id.id})
+        issue = self.authorized()
+        with self.assertRaises(UserError):
+            self.site.write({'source_location_id': self.warehouse.lot_stock_id.id})
+        with self.assertRaises(UserError):
+            issue.with_user(self.approver).line_ids.write({'issued_qty': 1})
+
+    def test_unclassified_movement(self):
+        self.receive(10)
+        picking = self.env['stock.picking'].create({'picking_type_id': self.warehouse.int_type_id.id,
+            'location_id': self.warehouse.lot_stock_id.id, 'location_dest_id': self.site.location_id.id,
+            'move_ids': [fields.Command.create({'product_id': self.product.id, 'uom_id': self.unit.id,
+                'product_uom_qty': 10, 'location_id': self.warehouse.lot_stock_id.id, 'location_dest_id': self.site.location_id.id})]})
+        picking.action_confirm()
+        picking.action_assign()
+        self.complete(picking)
+        self.assertTrue(self.site.reconciliation_warning)
+        self.assertEqual(self.stock(self.site.location_id), 10)
+
+    def test_backend_issue_view_contract(self):
+        for user in (self.engineer, self.supervisor, self.manager, self.storekeeper, self.controller):
+            for kind in ('list', 'form', 'search'):
+                result = self.env['gt.smc.issue'].with_user(user).get_view(view_type=kind)
+                self.assertTrue(result['arch'])
+        self.assertFalse(self.env['gt.smc.issue'].with_user(self.outsider).has_access('read'))
+        self.assertFalse(self.env['gt.smc.site.stock'].with_user(self.engineer).has_access('create'))

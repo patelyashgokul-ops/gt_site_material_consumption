@@ -23,6 +23,7 @@ class SmcCase(TransactionCase):
         cls.task_b = cls.env['project.task'].create({'name': 'SMC Task B', 'project_id': cls.project_b.id})
         cls.warehouse = cls.env['stock.warehouse'].search([('company_id', '=', cls.a.id)], limit=1)
         cls.warehouse_b = cls.env['stock.warehouse'].search([('company_id', '=', cls.b.id)], limit=1)
+        (cls.warehouse | cls.warehouse_b).mapped('int_type_id').active = True
         def user(login, roles, companies=None):
             return new_test_user(cls.env, login='smc_'+login, groups=','.join(PREFIX+'group_'+r for r in roles), company_id=cls.a.id, company_ids=[fields.Command.set((companies or cls.a).ids)])
         cls.manager = user('manager', ['manager'])
@@ -44,6 +45,8 @@ class SmcCase(TransactionCase):
         location = cls.env['stock.location'].create({'name': 'SMC Site '+str(count), 'usage': 'internal', 'company_id': company.id, 'location_id': warehouse.view_location_id.id})
         values = {'name': 'SMC Site '+str(count), 'code': 'SITE'+str(count), 'company_id': company.id, 'project_id': cls.project.id if company == cls.a else cls.project_b.id, 'warehouse_id': warehouse.id, 'location_id': location.id, 'manager_id': cls.manager.id, 'supervisor_ids': [fields.Command.set((cls.approver|cls.supervisor).ids)], 'engineer_ids': [fields.Command.set(cls.engineer.ids)], 'storekeeper_ids': [fields.Command.set(cls.storekeeper.ids)]}
         values.update(overrides)
+        values.setdefault('source_location_id', warehouse.lot_stock_id.id)
+        values.setdefault('issue_picking_type_id', warehouse.int_type_id.id)
         return cls.env['gt.smc.site'].with_user(cls.admin).with_context(allowed_company_ids=[cls.a.id, cls.b.id]).create(values).with_context(allowed_company_ids=[company.id])
 
     def line_values(self, **overrides):

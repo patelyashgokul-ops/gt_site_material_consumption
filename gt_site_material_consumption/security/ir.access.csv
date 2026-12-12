@@ -27,3 +27,22 @@ access_standard_product_product,product.product.smc.read,product.product,group_u
 access_standard_product_template,product.template.smc.read,product.template,group_user,r,
 access_standard_uom_uom,uom.uom.smc.read,uom.uom,group_user,r,
 access_role_assignment_admin,role.assignment.admin,gt.smc.role.assignment,group_admin,crud,
+restrict_gt_smc_issue_company,gt.smc.issue.company,gt.smc.issue,,crud,"[('company_id', 'in', company_ids)]"
+restrict_gt_smc_issue_assignment,gt.smc.issue.assignment,gt.smc.issue,,crud,"[(1, '=', 1)] if user.has_group('gt_site_material_consumption.group_admin') or user.has_group('gt_site_material_consumption.group_controller') else ['|', '|', '|', ('site_id.manager_id', '=', user.id), ('site_id.engineer_ids', 'in', [user.id]), ('site_id.supervisor_ids', 'in', [user.id]), ('site_id.storekeeper_ids', 'in', [user.id])]"
+access_gt_smc_issue_read,gt.smc.issue.read,gt.smc.issue,group_user,r,
+access_gt_smc_issue_engineer,gt.smc.issue.engineer,gt.smc.issue,group_engineer,crud,
+access_gt_smc_issue_supervisor,gt.smc.issue.supervisor,gt.smc.issue,group_supervisor,crud,
+access_gt_smc_issue_manager,gt.smc.issue.manager,gt.smc.issue,group_manager,crud,
+access_gt_smc_issue_storekeeper,gt.smc.issue.storekeeper,gt.smc.issue,group_storekeeper,crud,
+restrict_gt_smc_issue_line_company,gt.smc.issue.line.company,gt.smc.issue.line,,crud,"[('company_id', 'in', company_ids)]"
+restrict_gt_smc_issue_line_assignment,gt.smc.issue.line.assignment,gt.smc.issue.line,,crud,"[(1, '=', 1)] if user.has_group('gt_site_material_consumption.group_admin') or user.has_group('gt_site_material_consumption.group_controller') else ['|', '|', '|', ('site_id.manager_id', '=', user.id), ('site_id.engineer_ids', 'in', [user.id]), ('site_id.supervisor_ids', 'in', [user.id]), ('site_id.storekeeper_ids', 'in', [user.id])]"
+access_gt_smc_issue_line_read,gt.smc.issue.line.read,gt.smc.issue.line,group_user,r,
+access_gt_smc_issue_line_engineer,gt.smc.issue.line.engineer,gt.smc.issue.line,group_engineer,crud,
+access_gt_smc_issue_line_supervisor,gt.smc.issue.line.supervisor,gt.smc.issue.line,group_supervisor,crud,
+access_gt_smc_issue_line_manager,gt.smc.issue.line.manager,gt.smc.issue.line,group_manager,crud,
+access_gt_smc_issue_line_storekeeper,gt.smc.issue.line.storekeeper,gt.smc.issue.line,group_storekeeper,crud,
+restrict_gt_smc_site_stock_company,gt.smc.site.stock.company,gt.smc.site.stock,,crud,"[('company_id', 'in', company_ids)]"
+restrict_gt_smc_site_stock_assignment,gt.smc.site.stock.assignment,gt.smc.site.stock,,crud,"[(1, '=', 1)] if user.has_group('gt_site_material_consumption.group_admin') or user.has_group('gt_site_material_consumption.group_controller') else ['|', '|', '|', ('site_id.manager_id', '=', user.id), ('site_id.engineer_ids', 'in', [user.id]), ('site_id.supervisor_ids', 'in', [user.id]), ('site_id.storekeeper_ids', 'in', [user.id])]"
+access_gt_smc_site_stock_read,gt.smc.site.stock.read,gt.smc.site.stock,group_user,r,
+access_issue_decision,issue.decision,gt.smc.issue.decision,group_user,crud,
+access_picking_type_smc,picking.type.smc,stock.picking.type,group_user,r,

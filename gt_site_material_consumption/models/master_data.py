@@ -33,6 +33,9 @@ class StockLocation(models.Model):
             parent = self.browse(vals['location_id']) if vals.get('location_id') else self.browse()
             lock_locations(self | parent)
             self._smc_check_change([vals['location_id']] if vals.get('location_id') else [])
+            if self.env['gt.smc.site'].sudo().with_context(active_test=False).search_count([
+                    ('source_location_id', 'child_of', self.ids)]):
+                raise UserError(_('Configured issue source hierarchies cannot change.'))
         return super().write(vals)
 
     def unlink(self):
@@ -47,7 +50,8 @@ class ProductTemplate(models.Model):
 
     def write(self, vals):
         if {'uom_id', 'company_id', 'type', 'is_storable'} & vals.keys():
-            if self.env['gt.smc.plan.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)]):
+            if (self.env['gt.smc.plan.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)])
+                    or self.env['gt.smc.issue.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)])):
                 raise UserError(_('Products used in material plans cannot change inventory identity.'))
         return super().write(vals)
 
@@ -58,7 +62,8 @@ class Uom(models.Model):
     def write(self, vals):
         if {'relative_factor', 'relative_uom_id', 'factor'} & vals.keys():
             descendants = self.sudo().search([('id', 'child_of', self.ids)])
-            if self.env['gt.smc.plan.line'].sudo().search_count(['|', ('product_uom_id', 'in', descendants.ids), ('normalized_uom_id', 'in', descendants.ids)]):
+            if (self.env['gt.smc.plan.line'].sudo().search_count(['|', ('product_uom_id', 'in', descendants.ids), ('normalized_uom_id', 'in', descendants.ids)])
+                    or self.env['gt.smc.issue.line'].sudo().search_count(['|', ('product_uom_id', 'in', descendants.ids), ('normalized_uom_id', 'in', descendants.ids)])):
                 raise UserError(_('Units used in material plans cannot change conversion factors.'))
         return super().write(vals)
 
@@ -76,7 +81,7 @@ class Task(models.Model):
     _inherit = 'project.task'
 
     def write(self, vals):
-        if {'project_id', 'company_id'} & vals.keys() and self.env['gt.smc.plan.line'].sudo().search_count([('task_id', 'in', self.ids)]):
+        if {'project_id', 'company_id'} & vals.keys() and (self.env['gt.smc.plan.line'].sudo().search_count([('task_id', 'in', self.ids)]) or self.env['gt.smc.issue.line'].sudo().search_count([('task_id', 'in', self.ids)])):
             raise UserError(_('Tasks used in material plans cannot change project or company.'))
         return super().write(vals)
 
