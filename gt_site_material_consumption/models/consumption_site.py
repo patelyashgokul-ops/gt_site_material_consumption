@@ -75,13 +75,22 @@ class ConsumptionSite(models.Model):
 
     def _effective_plan(self):
         self.ensure_one()
+        return self._effective_plans()[self.id]
+
+    def _effective_plans(self):
+        """Select all effective revisions on each company's own calendar."""
         self.check_access('read')
-        # Use the company's calendar, never a client-provided timezone or observation date.
-        today = fields.Date.context_today(self.with_context(tz=self.company_id.partner_id.tz or 'UTC'))
-        return self.env['gt.smc.plan'].search([
-            ('site_id', '=', self.id), ('company_id', '=', self.company_id.id),
-            ('state', 'in', ['approved', 'superseded']), ('effective_date', '<=', today),
-            ('approved_at', '<=', fields.Datetime.now())], order='revision_number desc', limit=1)
+        plans = self.env['gt.smc.plan']
+        selected = dict.fromkeys(self.ids, plans)
+        now = fields.Datetime.now()
+        for company, sites in self.grouped('company_id').items():
+            today = fields.Date.context_today(sites.with_context(tz=company.partner_id.tz or 'UTC'))
+            effective = plans.search([
+                ('site_id', 'in', sites.ids), ('company_id', '=', company.id),
+                ('state', 'in', ['approved', 'superseded']), ('effective_date', '<=', today),
+                ('approved_at', '<=', now)], order='revision_number')
+            selected.update((plan.site_id.id, plan) for plan in effective)
+        return selected
 
 
 class WastageReason(models.Model):

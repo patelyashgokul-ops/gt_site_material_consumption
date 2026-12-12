@@ -182,6 +182,9 @@
         <field name="tolerance"/>
         <field name="breach"/>
         <field name="unplanned"/>
+        <field name="stage" string="Excess review" column_invisible="not context.get('smc_excess')"/>
+        <field name="reason" string="Approval reason" column_invisible="not context.get('smc_excess')"/>
+        <field name="reviewer" string="Excess approver" column_invisible="not context.get('smc_excess')"/>
         <field name="basis"/>
         <field name="rate" invisible="basis != 'available'"/>
         <field name="budget" invisible="basis != 'available'"/>

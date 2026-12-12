@@ -409,6 +409,28 @@ class TestReporting(test_consumption.ConsumptionCase, HttpCase):
                           row['variance_value']), (37.05, 24.70, 24.70, -12.35))
         self.assertEqual(w.cost_variance_percent, '-33.33%')
 
+    def test_excess_decisions(self):
+        w = self.wizard(report_type='excess')
+        within = self.review(1010, extra=True)
+        self.assertEqual(within.state, 'approved')
+        row, = w._rows('excess')
+        self.assertEqual((row['commitment'], row['excess'], row['breach']), (1010, 0, 0))
+        self.assertIn(within.name, row['stage'])
+        pending = self.review(60, extra=True)
+        self.assertEqual(pending.state, 'pending_manager')
+        row, = w._rows('excess')
+        self.assertIn(pending.name, row['stage'])
+        self.assertEqual((row['pending'], row['projected']), (60, 1010))
+        pending.with_user(self.manager).action_approve_excess()
+        self.post(within)
+        self.post(pending)
+        action = w.action_view()
+        self.assertTrue(action['context']['smc_excess'])
+        record = w.env[action['res_model']].search(action['domain'])
+        self.assertEqual((record.consumed, record.excess, record.breach), (1070, 70, 20))
+        self.assertIn(self.manager.name, record.reviewer)
+        self.assertIn(pending.excess_reason, record.reason)
+
     def test_report_access_changes(self):
         w = self.wizard(report_type='finance')
         records = w.env['gt.smc.report'].search(w.action_view()['domain'])

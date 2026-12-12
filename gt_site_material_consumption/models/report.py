@@ -284,7 +284,7 @@ class Wizard(models.TransientModel):
         current = kind in ('comparison', 'summary', 'finance', 'excess')
         currency = self.currency_id if financial(self.env) else None
         groups, history = {}, {}
-        plans = {site.id: site._effective_plan() for site in sites} if current else {}
+        plans = sites._effective_plans() if current else {}
 
         def bucket(line):
             site, product, task = line.site_id, line.product_id, line.task_id
@@ -313,10 +313,16 @@ class Wizard(models.TransientModel):
         lines = self.env['gt.smc.consumption.line'].search(domain).filtered(
             lambda line: self._match(line.product_id, line.task_id))
         if current:
+            decisions = defaultdict(dict)
             for line in lines:
-                state = line.consumption_id.state
+                doc = line.consumption_id
+                state = doc.state
                 if state != 'posted':
                     bucket(line)['commitment' if state == 'approved' else 'pending'] += line.normalized_total_qty
+                if kind == 'excess' and (line.excess_qty or (state == 'pending_manager' and
+                                                            (line.is_unplanned or line.live_excess))):
+                    key = line.site_id, line.product_id, line.task_id
+                    decisions[key][doc.id] = doc
         # Only inspect completed movement quantities for accessible, posted source lines.
         posted = lines.filtered(lambda line: line.consumption_id.state == 'posted')
         adjustments = self.env['gt.smc.adjustment.line'].search([
@@ -375,7 +381,19 @@ class Wizard(models.TransientModel):
                     for name in ('historical_value', 'gross_waste_value', 'reversed_waste_value', 'historical_waste'):
                         row.pop(name, None)
         if kind == 'excess':
-            return [r for r in groups.values() if r['excess'] or r['unplanned'] or r['projected'] > r['tolerance']]
+            result = []
+            stages = dict(self.env['gt.smc.consumption']._fields['state']._description_selection(self.env))
+            for key, row in groups.items():
+                docs = decisions.get(key, {}).values()
+                if not (docs or row['unplanned'] or row['excess'] or row['projected'] > row['planned']):
+                    continue
+                # Preserve a single quantitative row even after several approvals.
+                row.update(stage=', '.join(f'{d.name} ({stages[d.state]})' for d in docs),
+                           reason=', '.join(f'{d.name} · {d.excess_reason}' for d in docs if d.excess_reason),
+                           reviewer=', '.join(f'{d.name} · {d.excess_approved_by.name}' for d in docs
+                                              if d.excess_approved_by))
+                result.append(row)
+            return result
         return list(groups.values()) if current else list(history.values())
 
     def _transfers(self, sites, kind):
@@ -419,9 +437,11 @@ class Wizard(models.TransientModel):
         result = []
         frozen = kind == 'snapshot'
         recs = self.env['gt.smc.reconciliation']
+        reviewed = self.snapshot_id if frozen and self.snapshot_id else recs.search([
+            ('site_id', 'in', sites.ids), ('state', 'in', ('reconciled', 'exceptions'))], order='id')
+        by_site = {review.site_id.id: review for review in reviewed}
         for site in sites:
-            latest = self.snapshot_id if frozen and self.snapshot_id else recs.search([
-                ('site_id', '=', site.id), ('state', 'in', ('reconciled', 'exceptions'))], order='id desc', limit=1)
+            latest = by_site.get(site.id, recs)
             if frozen:
                 if not latest or latest.site_id != site:
                     continue
@@ -610,7 +630,8 @@ class Wizard(models.TransientModel):
             views = [(self.env.ref(PREFIX + 'chart_' + chart).id, 'graph'), views[0], views[2]]
         return dict(type='ir.actions.act_window', name=title, res_model='gt.smc.report',
                     views=views,
-                    domain=[('batch', '=', batch)], context={'create': False, 'edit': False, 'delete': False},
+                    domain=[('batch', '=', batch)],
+                    context={'create': False, 'edit': False, 'delete': False, 'smc_excess': kind == 'excess'},
                     help=_('No authorized rows match the selected scope.'))
 
     def action_reset(self):
