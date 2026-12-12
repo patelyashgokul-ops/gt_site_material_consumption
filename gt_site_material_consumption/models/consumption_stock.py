@@ -15,7 +15,7 @@ KIND = 'gt_smc_consumption_type'
 LOT = 'gt_smc_consumption_lot_id'
 
 
-def protected():
+def protected(self):
     raise UserError(_('Consumption stock operations are controlled by Post Consumption. Posted history cannot be reversed here.'))
 
 
@@ -25,7 +25,7 @@ def guard_targets(records, vals, links, creating=False):
     for field, model in links.items():
         target = vals.get(field, records.env.context.get('default_' + field) if creating else False)
         if target and records.env[model].sudo().browse(target)[LINK]:
-            protected()
+            protected(records)
 
 
 class ConsumptionPosting(models.Model):
@@ -114,7 +114,7 @@ class ConsumptionPosting(models.Model):
         moves = self.env['stock.move'].search([(LINK, '=', self.id)])
         required = defaultdict(float)
         if len(moves) != len(expected) or len(self.picking_ids) != int(any(k[1] == 'installed' for k in expected)):
-            protected()
+            protected(self)
         for move in moves:
             line, kind, lot = move[LINE], move[KIND], move[LOT]
             qty = expected.pop((line.id, kind, lot.id), None)
@@ -126,12 +126,12 @@ class ConsumptionPosting(models.Model):
                     or move.move_dest_ids or move.move_orig_ids or move.origin != self.name
                     or (scrap and move.picking_id) or (not scrap and move.picking_id != self.picking_ids)
                     or not isclose(move.quantity_product_uom, qty, rel_tol=0, abs_tol=1e-9)):
-                protected()
+                protected(self)
             if any(ml.lot_id != lot or ml.owner_id or ml.package_id or ml.result_package_id or ml.state != 'done'
                    or ml.location_id != self.source_location_id or ml.location_dest_id != dest
                    or ml.product_id != line.product_id or ml.company_id != self.company_id or ml.quantity <= 0
                    for ml in move.move_line_ids):
-                protected()
+                protected(self)
             required[line.product_id.id, lot.id] += qty
             self._event(kind + '_posted', line=line, move=move, data={'quantity': qty, 'lot': lot.id})
         after = self._balances()
@@ -176,23 +176,23 @@ class Picking(models.Model):
 
     def _guard_consumption(self):
         if any(p[LINK] and p[LINK].id != _posting.get() for p in self.sudo()):
-            protected()
+            protected(self)
 
     @api.model_create_multi
     def create(self, vals_list):
         for v in vals_list:
             guard_targets(self, v, {'return_id': 'stock.picking', 'backorder_id': 'stock.picking'}, True)
             if v.get(LINK, self.env.context.get('default_' + LINK)) and v.get(LINK) != _posting.get():
-                protected()
+                protected(self)
             if self.env.context.get('default_' + LINK):
-                protected()
+                protected(self)
         return super().create(vals_list)
 
     def write(self, vals):
         self._guard_consumption()
         guard_targets(self, vals, {'return_id': 'stock.picking', 'backorder_id': 'stock.picking'})
         if LINK in vals:
-            protected()
+            protected(self)
         return super().write(vals)
 
     def unlink(self):
@@ -234,7 +234,7 @@ class Move(models.Model):
 
     def _guard_consumption(self):
         if any(m[LINK] and m[LINK].id != _posting.get() for m in self.sudo()):
-            protected()
+            protected(self)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -242,14 +242,14 @@ class Move(models.Model):
             guard_targets(self, v, {'picking_id': 'stock.picking', 'origin_returned_move_id': 'stock.move'}, True)
             if any(v.get(f) or self.env.context.get('default_' + f) for f in (LINK, LINE, KIND, LOT)):
                 if not _posting.get() or v.get(LINK) != _posting.get():
-                    protected()
+                    protected(self)
         return super().create(vals_list)
 
     def write(self, vals):
         self._guard_consumption()
         guard_targets(self, vals, {'picking_id': 'stock.picking', 'origin_returned_move_id': 'stock.move'})
         if {LINK, LINE, KIND, LOT}.intersection(vals):
-            protected()
+            protected(self)
         return super().write(vals)
 
     def unlink(self):

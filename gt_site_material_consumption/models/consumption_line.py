@@ -17,11 +17,11 @@ def measure(**kwargs):
 
 def normalize(unit, base, qty):
     if not unit or not base or not unit.active or not base.active or not unit._has_common_reference(base):
-        raise ValidationError(_('Choose an active unit compatible with the inventory unit.'))
+        raise ValidationError(unit.env._('Choose an active unit compatible with the inventory unit.'))
     raw = unit._compute_quantity(qty, base, round=False)
     if (not math.isfinite(qty) or not math.isfinite(raw) or qty < 0 or
             (qty and (unit.is_zero(qty) or base.is_zero(raw) or raw < 0))):
-        raise ValidationError(_('Use finite nonnegative quantities that remain positive after conversion and rounding.'))
+        raise ValidationError(unit.env._('Use finite nonnegative quantities that remain positive after conversion and rounding.'))
     return base.round(raw)
 
 
@@ -197,7 +197,7 @@ class ConsumptionLine(models.Model):
             reason = line.wastage_reason_id
             if line.wastage_qty:
                 if not reason or reason.company_id != line.company_id or (not posting and not reason.active):
-                    raise ValidationError(_('Choose an active wastage reason from the site company.'))
+                    raise ValidationError(unit.env._('Choose an active wastage reason from the site company.'))
                 if (reason.code == 'OTHER' or reason.name.lower() == 'other') and not (line.wastage_notes or '').strip():
                     raise ValidationError(_('Explain the Other wastage reason.'))
             elif reason:

@@ -512,7 +512,8 @@ class TestConsumption(SmcCase):
         self.assertFalse(self.env['gt.smc.wastage.register'].with_user(stranger).search([('consumption_id','=',doc.id)]))
         with self.assertRaises(AccessError):
             doc.line_ids.read(['usage_cost'])
-        with self.assertRaises(AccessError):
+        self.engineer.write({'group_ids': [fields.Command.link(self.env.ref('base.group_allow_export').id)]})
+        with self.assertRaises(UserError):
             doc.line_ids.export_data(['budget_rate_snapshot'])
 
     def test_backend_contract(self):

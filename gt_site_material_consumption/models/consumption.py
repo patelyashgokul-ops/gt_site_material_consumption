@@ -76,7 +76,7 @@ class Consumption(models.Model):
 
     @api.onchange('site_id')
     def _onchange_site(self):
-        self.plan_id = self.site_id and self.site_id._effective_plan()
+        self.plan_id = self.site_id._effective_plan() if self.site_id else False
 
     @api.model
     def _reference(self, company):
