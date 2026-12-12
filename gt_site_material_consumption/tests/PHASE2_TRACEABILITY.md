@@ -31,8 +31,8 @@ Runtime results are recorded in `.test/phase2_report.md`. Each row covers the Ph
 | P2-T25 | Empty issue submission rejection. | test_empty_self_approval_and_rejection |
 | P2-T26 | Unauthorized approval rejection. | test_review_permissions_and_reduction; test_inventory_identity_rpc_and_copy |
 | P2-T27 | Self-approval rejection. | test_empty_self_approval_and_rejection |
-| P2-T28 | Approved quantity reduction. | test_review_permissions_and_reduction; test_inventory_identity_rpc_and_copy |
-| P2-T29 | Approval above requested quantity rejection. | test_invalid_line_contracts |
+| P2-T28 | Approved quantity reduction. | test_review_permissions_and_reduction, test_draft_and_reviewer_form_edits, test_draft_cannot_preapprove_reduction |
+| P2-T29 | Approval above requested quantity rejection. | test_invalid_line_contracts, test_draft_and_reviewer_form_edits |
 | P2-T30 | Rejection reason enforcement. | test_empty_self_approval_and_rejection |
 | P2-T31 | Approved issue immutability. | test_review_permissions_and_reduction; test_inventory_identity_rpc_and_copy |
 | P2-T32 | Direct state-write bypass rejection. | test_review_permissions_and_reduction; test_inventory_identity_rpc_and_copy |
@@ -43,7 +43,7 @@ Runtime results are recorded in `.test/phase2_report.md`. Each row covers the Ph
 | P2-T37 | Repeated transfer creation idempotency. | test_idempotent_transfer_and_cancelled_original |
 | P2-T38 | Concurrent duplicate transfer prevention. | issue_concurrency_checks.py; issue_concurrency_results.json |
 | P2-T39 | Transfer creation rollback. | test_transfer_creation_atomicity (fault injection; no native success is mocked) |
-| P2-T40 | Correct native stock reservation. | test_full_issue_and_physical_stock |
+| P2-T40 | Correct native stock reservation. | test_full_issue_and_physical_stock, test_stock_user_without_issue_processing_role |
 | P2-T41 | Partial reservation. | test_partial_native_wizard_and_backorder |
 | P2-T42 | Insufficient eligible stock handling. | test_negative_stock_and_overissue_rejected |
 | P2-T43 | Full transfer validation. | test_full_issue_and_physical_stock |
@@ -67,7 +67,7 @@ Runtime results are recorded in `.test/phase2_report.md`. Each row covers the Ph
 | P2-T61 | Invalid lot/product rejection. | test_invalid_lot_and_duplicate_serial |
 | P2-T62 | Duplicate serial rejection. | test_invalid_lot_and_duplicate_serial |
 | P2-T63 | Correct physical site stock. | test_full_issue_and_physical_stock |
-| P2-T64 | Site stock reservation accuracy. | test_backend_form_onchange_and_stock_summary; test_full_issue_and_physical_stock |
+| P2-T64 | Site stock reservation accuracy. | test_backend_form_onchange_and_stock_summary, test_over_plan_and_nonzero_site_reservation |
 | P2-T65 | Other-site stock isolation. | test_same_company_other_site_stock_hidden |
 | P2-T66 | Cross-company issue isolation. | test_full_multicompany_issue_isolation; test_cross_company_and_other_site_visibility |
 | P2-T67 | Cross-company stock transfer rejection. | test_full_multicompany_issue_isolation; test_cross_company_and_other_site_visibility |
