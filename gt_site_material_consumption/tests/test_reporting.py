@@ -365,3 +365,7 @@ class TestReporting(test_consumption.ConsumptionCase, HttpCase):
         item, = w._rows('finance')
         self.assertEqual(item['rate'], 450)
 
+
+    def test_isolated_rendering(self):
+        path = Path(__file__).resolve().parents[1] / '.test' / 'headless.py'
+        exec(compile(path.read_text(encoding='utf8'), str(path), 'exec'), dict(self=self))
