@@ -63,7 +63,7 @@ a positive quantity in inventory units. Each movement identifies one product and
 tracking bucket. Confirm actual recoverability and completion of any required
 quality checks. These are human attestations. The module does not certify quality.
 Document the reason and attach evidence. Physical reversal evidence remains
-mandatory for every posting even if the site's preference is disabled.
+mandatory for every posting. The site displays this policy as read-only.
 
 An independent site manager approves. Only the assigned storekeeper or manager
 with Inventory User can post the physical correction. One atomic compensating
@@ -86,7 +86,8 @@ Generate or refresh as the assigned controller or manager. Review the movement
 period, signed differences and movement coverage in inventory units. Physical
 on-hand includes reservations. Available excludes reservations, third-party
 goods and packaged quantities. Enter an independent count only when observed.
-Its difference is the count less Odoo on-hand. Perform adjustments through
+Its difference is the count less Odoo on-hand. A prior unresolved count
+difference requires a fresh count before reconciliation. Perform adjustments through
 standard Inventory. Discrepancies have no automatic consumption or accounting
 effect.
 
@@ -325,7 +326,7 @@ Odoo-discovered tests live in tests/. Development runners, isolated database nam
 logs and evidence live in .test/. Run with the project virtualenv:
     python .test/run.py install
     python .test/run.py update
-Phase 3 coverage is mapped in tests/PHASE3_TRACEABILITY.md. The HTTP test uses
+See tests/TRACEABILITY.md and tests/PHASE4_TRACEABILITY.md for coverage. The HTTP test uses
 Odoo HttpCase requests only. Run tests/consumption_concurrency_checks.py through
 Odoo shell on an isolated installed database. It commits disposable fixtures.
 Runners create or use only their named gt_smc_p1_* database; no customer database.
