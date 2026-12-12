@@ -135,6 +135,17 @@ class Picking(models.Model):
         guard_defaults(self, vals, [RET, ROOT, ADJ])
         if {RET, ROOT, ADJ} & vals.keys() and not _scope.get():
             deny(self)
+        if len(self) == 1 and self[RET] and not allowed(self[RET]) and set(vals) <= {'move_ids', 'move_line_ids'}:
+            self[RET]._operator(('in_progress', 'partial'))
+            for field, commands in vals.items():
+                for command in commands:
+                    if (command[0] != fields.Command.UPDATE or command[1] not in self[field].ids
+                            or set(command[2]) - {'quantity', 'picked'}):
+                        deny(self)
+            with self.env.cr.savepoint():
+                result = super().write(vals)
+                self._verify_return()
+                return result
         self._guard()
         for key in ('backorder_id', 'return_id'):
             target(self, vals, key, 'stock.picking')._guard()
@@ -182,6 +193,14 @@ class Picking(models.Model):
                 deny(self)
             outstanding[line.id][lot] -= m.quantity
 
+    def _eligible_on_hand(self):
+        self.ensure_one()
+        groups = self.env['stock.quant'].sudo()._read_group([
+            ('company_id', '=', self.company_id.id), ('location_id', '=', self.location_id.id),
+            ('product_id', 'in', self.move_ids.product_id.ids), ('owner_id', '=', False), ('package_id', '=', False)],
+            ['product_id', 'lot_id'], ['quantity:sum', 'reserved_quantity:sum'])
+        return {(p.id, lot.id): (qty, reserved) for p, lot, qty, reserved in groups}
+
     def button_validate(self):
         protected = self._protected()
         if not protected:
@@ -197,9 +216,17 @@ class Picking(models.Model):
                 deny(self)
             doc._verify()
             self._verify_return()
+            before = self._eligible_on_hand()
             with authorized(doc):
                 result = super().button_validate()
                 if self.state == 'done':
+                    after = self._eligible_on_hand()
+                    for move in self.move_ids.filtered(lambda m: m.state == 'done'):
+                        key = move.product_id.id, move[LOT].id
+                        qty, reserved = after.get(key, (0, 0))
+                        if (qty < reserved - 1e-9 or qty < -1e-9
+                                or abs(before.get(key, (0, 0))[0] - qty - move.quantity_product_uom) > 1e-9):
+                            raise UserError(_('Return stock did not match the completed movement.'))
                     doc._sync(self)
             return result
 
@@ -242,6 +269,9 @@ class Move(models.Model):
     def write(self, vals):
         if set(vals) & {RL, AL, LOT}:
             deny(self)
+        if {'date', 'product_id', 'location_id', 'location_dest_id', 'uom_id', 'is_scrap',
+                'is_inventory', 'origin_returned_move_id', 'quantity', 'state'} & vals.keys():
+            self.sudo().filtered(lambda m: m.state == 'done').move_line_ids._protect_cutoff()
         self._guard_move(set(vals) <= {'quantity', 'picked', 'move_line_ids'})
         target(self, vals, 'picking_id', 'stock.picking')._guard()
         target(self, vals, 'origin_returned_move_id', 'stock.move')._guard_move()
@@ -300,6 +330,21 @@ class Move(models.Model):
 class MoveLine(models.Model):
     _inherit = 'stock.move.line'
 
+    def _protect_cutoff(self):
+        history = self.sudo().filtered(lambda ml: ml.state == 'done')
+        if not history:
+            return
+        locations = history.location_id | history.location_dest_id
+        sites = self.env['gt.smc.site'].sudo().with_context(active_test=False).search([
+            ('location_id', 'in', locations.ids)])
+        if sites:
+            from .common import lock_sites
+            lock_sites(sites.with_context(allowed_company_ids=sites.company_id.ids))
+            openings = self.env['gt.smc.opening'].sudo().search([
+                ('site_id', 'in', sites.ids), ('state', '=', 'approved')])
+            if any(str(ml.id) in (opening.members or {}) for opening in openings for ml in history):
+                raise UserError(_('The movement belongs to an approved site opening. Use a new stock operation.'))
+
     def _verify_details(self):
         for ml in self.sudo():
             m = ml.move_id
@@ -322,6 +367,9 @@ class MoveLine(models.Model):
         return lines
 
     def write(self, vals):
+        if {'date', 'state', 'move_id', 'picking_id', 'product_id', 'location_id', 'location_dest_id',
+                'quantity', 'lot_id', 'uom_id', 'owner_id', 'package_id', 'result_package_id'} & vals.keys():
+            self._protect_cutoff()
         self.move_id._guard_move(set(vals) <= {'quantity', 'picked'})
         target(self, vals, 'move_id', 'stock.move')._guard_move()
         target(self, vals, 'picking_id', 'stock.picking')._guard()
@@ -333,6 +381,7 @@ class MoveLine(models.Model):
         return result
 
     def unlink(self):
+        self._protect_cutoff()
         self.move_id._guard_move()
         return super().unlink()
 

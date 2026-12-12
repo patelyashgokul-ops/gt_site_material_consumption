@@ -183,6 +183,9 @@ class MovementReview(models.Model):
     movement_direction = fields.Selection([('in', 'Inbound'), ('out', 'Outbound')], readonly=True)
     movement_type = fields.Char(readonly=True)
     movement_date = fields.Datetime(readonly=True, index=True)
+    source_name = fields.Char(readonly=True)
+    destination_name = fields.Char(readonly=True)
+    lot_name = fields.Char(readonly=True)
     fingerprint = fields.Char(readonly=True)
     classification = fields.Selection(CLASSES)
     explanation = fields.Text()
@@ -203,6 +206,8 @@ class MovementReview(models.Model):
             vals.append(dict(name=self._number(site.company_id), site_id=site.id, company_id=site.company_id.id,
                 stock_move_id=m.id, stock_move_line_id=ml.id, product_id=ml.product_id.id,
                 normalized_qty=ml.quantity_product_uom, movement_date=ml.date, movement_type=category,
+                source_name=ml.location_id.complete_name, destination_name=ml.location_dest_id.complete_name,
+                lot_name=ml.lot_id.name,
                 movement_direction='in' if ml.location_dest_id == site.location_id else 'out',
                 fingerprint=members[str(ml.id)]))
         if vals:
@@ -441,6 +446,15 @@ class Reconciliation(models.Model):
         return dict(type='ir.actions.act_window', res_model='gt.smc.movement.review', view_mode='list,form',
                     domain=[('site_id', '=', self.site_id.id),
                             ('stock_move_line_id', 'in', [int(k) for k in self.members or {}])])
+
+    def action_movements(self):
+        self.ensure_one()
+        self.check_access('read')
+        self.env['stock.move.line'].check_access('read')
+        period = set(self.members or {}) - set(self.opening_id.members or {})
+        return dict(type='ir.actions.act_window', res_model='stock.move.line', view_mode='list,form',
+                    name=_('Movements in this reconciliation'), domain=[('id', 'in', list(map(int, period)))],
+                    context={'create': False, 'edit': False, 'delete': False})
 
 
 class ReconciliationLine(models.Model):

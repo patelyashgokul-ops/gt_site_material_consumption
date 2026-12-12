@@ -573,6 +573,9 @@
               <field name="movement_type"/>
               <field name="movement_direction"/>
               <field name="movement_date"/>
+              <field name="source_name"/>
+              <field name="destination_name"/>
+              <field name="lot_name"/>
               <field name="product_id"/>
               <field name="normalized_qty"/>
               <field name="stock_move_id" groups="stock.group_stock_user"/>
@@ -664,6 +667,7 @@
         <sheet>
           <div class="oe_button_box" name="button_box">
             <button name="action_reviews" type="object" string="External Movements" icon="fa-exchange" class="oe_stat_button"/>
+            <button name="action_movements" type="object" string="Period Movements" icon="fa-truck" class="oe_stat_button" groups="stock.group_stock_user"/>
             <button type="object" name="action_history" class="oe_stat_button" icon="fa-history" string="Audit History" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller"/>
           </div>
           <div class="oe_title">

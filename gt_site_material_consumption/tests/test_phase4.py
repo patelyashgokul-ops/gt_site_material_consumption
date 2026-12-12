@@ -95,7 +95,8 @@ class TestPhase4(test_consumption.ConsumptionCase):
         doc = self.approve_return(500)
         doc.action_create_transfer()
         p = doc.picking_ids
-        self.complete(p, 300)
+        p.write({'move_ids': [fields.Command.update(p.move_ids.id, {'quantity': 300})]})
+        self.complete(p)
         self.assertEqual((doc.state, doc.line_ids.returned_qty, doc.line_ids.remaining_qty), ('partial', 300, 200))
         self.assertEqual(p.backorder_ids.gt_smc_return_id, doc)
         p.backorder_ids.action_assign()
@@ -505,6 +506,9 @@ class TestPhase4(test_consumption.ConsumptionCase):
         self.assertEqual(set(reviews.mapped('movement_type')), {'Inventory adjustment', 'Native scrap', 'External movement'})
         rec.action_generate()
         self.assertEqual(rec.unclassified_movement_count, 3)
+        with self.assertRaises(AccessError):
+            self.env['gt.smc.movement.review'].with_user(self.controller).create({
+                'site_id': self.site.id, 'stock_move_line_id': reviews[0].stock_move_line_id.id})
 
     def test_ambiguous_cost_basis(self):
         rev = self.revision(self.baseline)
@@ -527,6 +531,10 @@ class TestPhase4(test_consumption.ConsumptionCase):
         with self.assertRaises(UserError):
             rec.with_user(self.manager).action_reconcile()
         self.opening()
+        detail = self.env['stock.move.line'].search([('location_dest_id', '=', self.site.location_id.id),
+                                                    ('state', '=', 'done')], limit=1)
+        with self.assertRaisesRegex(UserError, 'approved site opening'):
+            detail.write(dict(quantity=16))
         rec.action_generate()
         self.assertEqual((rec.line_ids.opening_qty, rec.line_ids.gross_issued_qty,
                           rec.line_ids.discrepancy_qty), (15, 0, 0))
@@ -603,3 +611,52 @@ class TestPhase4(test_consumption.ConsumptionCase):
             self.review(1)
         self.complete(p)
         self.assertEqual(self.physical(), 700)
+
+    def test_invalid_serial_restoration(self):
+        product, lots, plan, line = self.tracked('serial')
+        doc = self.entry(plan_id=plan.id, line_ids=[C(self.line(1, product_id=product.id, plan_line_id=line.id,
+            allocation_ids=[C(dict(lot_id=lots[0].id, quantity=1))]))])
+        doc.action_submit()
+        doc.with_user(self.supervisor).action_review()
+        source = self.post(doc)
+        with self.assertRaises(UserError):
+            self.correction(source, 0.5)
+        adj = self.authorize(self.correction(source, 1))
+        self.receive_site(product, 1, lots[0])
+        with self.assertRaisesRegex(UserError, 'already exists'):
+            adj.action_post()
+        self.assertFalse(adj.picking_ids)
+        self.assertEqual(adj.state, 'approved')
+        adj.with_user(self.manager).action_cancel('Physically restored outside the module')
+
+    def test_exception_never_closes_site(self):
+        self.remove(1200)
+        rec = self.reconcile()
+        self.assertEqual(self.physical(), 0)
+        self.assertEqual(rec.line_ids.discrepancy_qty, -1200)
+        with self.assertRaises(UserError):
+            rec.with_user(self.manager).action_close_exceptions(' ')
+        rec.with_user(self.manager).action_close_exceptions('Outstanding investigation')
+        with self.assertRaises(UserError):
+            self.site.with_user(self.manager).action_close()
+        later = self.reconcile()
+        self.assertEqual(later.unclassified_movement_count, 1)
+        self.assertEqual(later.line_ids.residual_discrepancy_qty, -1200)
+
+    def test_protected_transfer_inputs(self):
+        source = self.post(self.review(20))
+        with self.assertRaises(UserError):
+            source.picking_ids.action_return()
+        doc = self.approve_return()
+        doc.action_create_transfer()
+        p = doc.picking_ids
+        m = p.move_ids
+        for obj, vals in [(m, {'gt_smc_return_line_id': False}), (m, {'product_uom_qty': 110}),
+                          (m, {'location_id': self.warehouse.lot_stock_id.id}), (m, {'quantity': 101}),
+                          (m.move_line_ids, {'lot_id': False}), (p, {'gt_smc_return_id': False})]:
+            with self.assertRaises(UserError), self.env.cr.savepoint():
+                obj.write(vals)
+        with self.assertRaises(UserError):
+            self.env['stock.move'].with_context(default_gt_smc_return_line_id=doc.line_ids.id).create({})
+        self.assertEqual(self.physical(), 1180)
+        self.assertEqual(doc.line_ids.returned_qty, 0)
