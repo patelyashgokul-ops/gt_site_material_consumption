@@ -1,5 +1,14 @@
 # Phase 5 verification map
 
+The [implementation and evidence report](../.test/phase5_report.md) records the isolated runs.
+The integrated regression passed 167 methods in update_20261212_182045.log.
+The later reporting-only run passed all 11 methods in update_20261212_184003.log.
+Both had zero failures, errors or reported skips. Eight reporting methods overlap.
+The six rendered statements and seven-page comparison are recorded in update_20261212_183514.log.
+That PDF run stopped after rendering and is excluded from suite counts.
+Race outcomes are in p5_concurrency_results.json, p5_issue_concurrency_results.json,
+p5_consumption_concurrency.json and p5_p4_races.json under .test/.
+
 Scope is backend contracts and real inventory transactions on isolated Odoo 20 Community databases. Ranges identify intended coverage, not a count of individual test methods. The run log and outstanding checks below qualify each range.
 
 | Prompt references | Test and implementation evidence | Qualification |
