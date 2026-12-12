@@ -279,7 +279,7 @@ class Wizard(models.TransientModel):
     def _usage(self, sites, kind):
         current = kind in ('comparison', 'summary', 'finance', 'excess')
         currency = self.currency_id if financial(self.env) else None
-        groups, history = {}, []
+        groups, history = {}, {}
         plans = {site.id: site._effective_plan() for site in sites} if current else {}
 
         def bucket(line):
@@ -331,7 +331,13 @@ class Wizard(models.TransientModel):
                 continue
             qty = move.quantity_product_uom
             key = ('waste' if waste else 'installed') + '_reversal' if adj else ('gross_waste' if waste else 'gross_installed')
-            row = bucket(line) if current else self._row(line.site_id, line.product_id, line.task_id, event)
+            if current:
+                row = bucket(line)
+            else:
+                identity = (event._name, event.id, line.id)
+                if identity not in history:
+                    history[identity] = self._row(line.site_id, line.product_id, line.task_id, event)
+                row = history[identity]
             row[key] += qty
             if currency:
                 if line.cost_available:
@@ -347,9 +353,8 @@ class Wizard(models.TransientModel):
                 net(row)
                 row.update(plan_id=doc.plan_id.id, event_at=move.date, observation=doc.consumption_date,
                            posting_at=event.posting_datetime, approved_at=doc.approved_at,
-                           responsible_id=doc.requested_by.id, reason=line.reason_snapshot if waste else doc.excess_reason,
+                           responsible_id=doc.requested_by.id, reason=line.reason_snapshot if waste else row.get('reason') or doc.excess_reason,
                            reviewer=doc.excess_approved_by.name, transfer=doc.name)
-                history.append(row)
         for (site, product, task), row in groups.items():
             compare(row, product, site, currency)
             if currency:
@@ -359,7 +364,7 @@ class Wizard(models.TransientModel):
                         row.pop(name, None)
         if kind == 'excess':
             return [r for r in groups.values() if r['excess'] or r['unplanned'] or r['projected'] > r['tolerance']]
-        return list(groups.values()) if current else history
+        return list(groups.values()) if current else list(history.values())
 
     def _transfers(self, sites, kind):
         result = []
@@ -375,12 +380,19 @@ class Wizard(models.TransientModel):
                     continue
                 doc = line[name + '_id']
                 moves = line.sudo().stock_move_ids.filtered(lambda m: m.state == 'done' and self._includes(m.date))
-                if self.mode == 'period' and not moves:
+                if self.mode == 'period':
+                    # A backorder may close in a different month. Never copy
+                    # request quantities across individual completion rows.
+                    for move in moves:
+                        row = self._row(line.site_id, line.product_id, task, doc)
+                        row.update(completed=move.quantity_product_uom, event_at=move.date,
+                                   transfer=move.picking_id.name, status=name,
+                                   reason=line.return_reason if name == 'return' else False)
+                        result.append(row)
                     continue
                 row = self._row(line.site_id, line.product_id, task, doc)
-                if self.mode == 'current':
-                    for key in ('requested', 'approved', 'reserved', 'remaining', 'cancelled'):
-                        row[key] = line.product_uom_id._compute_quantity(line[key + '_qty'], line.product_id.uom_id, round=False)
+                for key in ('requested', 'approved', 'reserved', 'remaining', 'cancelled'):
+                    row[key] = line.product_uom_id._compute_quantity(line[key + '_qty'], line.product_id.uom_id, round=False)
                 row.update(completed=sum(moves.mapped('quantity_product_uom')),
                            event_at=max(moves.mapped('date'), default=False),
                            transfer=', '.join(moves.picking_id.mapped('name')),
@@ -647,7 +659,7 @@ class Statement(models.AbstractModel):
             if key == 'event_at' and value:
                 return format_datetime(self.env, value)
             if key in QUANTITY or key == 'unresolved':
-                return f'{value or 0:g}'
+                return str(value or 0)
             return value or '–'
         lines = []
         for row in rows:
