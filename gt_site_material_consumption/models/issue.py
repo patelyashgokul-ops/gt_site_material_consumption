@@ -50,10 +50,12 @@ class Issue(models.Model):
         for issue in self:
             issue.has_unplanned = any(issue.line_ids.mapped('is_unplanned'))
 
+    @api.depends('line_ids.requested_qty', 'line_ids.approved_qty', 'line_ids.planned_qty_snapshot', 'line_ids.stock_move_ids.state')
     def _compute_over_plan_warning(self):
         for issue in self:
             issue.over_plan_warning = any(qty > 0 for qty in issue.line_ids.mapped('over_plan_qty'))
 
+    @api.depends('picking_ids', 'picking_ids.move_ids.state', 'picking_ids.move_ids.date')
     def _compute_fulfillment(self):
         for issue in self:
             picks = issue.sudo().picking_ids

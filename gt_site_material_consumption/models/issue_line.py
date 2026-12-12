@@ -34,8 +34,8 @@ class IssueLine(models.Model):
     unplanned_reason = fields.Text()
     stock_move_ids = fields.One2many('stock.move', 'gt_smc_issue_line_id', readonly=True)
     available_qty = fields.Float(compute='_compute_comparisons')
-    cumulative_gross_qty = fields.Float(compute='_compute_comparisons')
-    outstanding_approved_qty = fields.Float(compute='_compute_comparisons')
+    cumulative_gross_qty = fields.Float(compute='_compute_comparisons', help='Completed gross issues for this site, product and task, in the issue UoM.')
+    outstanding_approved_qty = fields.Float(compute='_compute_comparisons', help='Outstanding authorizations for this site, product and task, in the issue UoM.')
     over_plan_qty = fields.Float(compute='_compute_comparisons')
     notes = fields.Text()
 
@@ -66,6 +66,9 @@ class IssueLine(models.Model):
             line.normalized_requested_qty = unit._compute_quantity(line.requested_qty, base, round=False) if unit and base else 0
             line.normalized_approved_qty = unit._compute_quantity(line.approved_qty, base, round=False) if unit and base else 0
 
+    @api.depends('requested_qty', 'approved_qty', 'product_uom_id', 'product_id', 'plan_line_id',
+                 'plan_line_id.normalized_qty', 'task_id', 'planned_qty_snapshot', 'issue_id.state',
+                 'stock_move_ids.state', 'stock_move_ids.quantity')
     def _compute_comparisons(self):
         # One batched scoped read per recordset; no stock searches per material.
         sites = self.mapped('site_id')
@@ -75,7 +78,7 @@ class IssueLine(models.Model):
             ('issue_id.state', 'in', ['approved', 'in_progress', 'partially_issued', 'issued', 'closed_partial'])])
         gross, outstanding = {}, {}
         for peer in peers:
-            key = (peer.site_id.id, peer.product_id.id)
+            key = (peer.site_id.id, peer.product_id.id, peer.task_id.id)
             gross[key] = gross.get(key, 0) + peer.normalized_issued_qty
             outstanding[key] = outstanding.get(key, 0) + peer.product_uom_id._compute_quantity(peer.remaining_qty, peer.normalized_uom_id, round=False)
         quants = self.env['stock.quant'].sudo()._read_group([
@@ -83,7 +86,7 @@ class IssueLine(models.Model):
             ('company_id', 'in', self.mapped('company_id').ids), ('product_id', 'in', products.ids), ('owner_id', '=', False),
         ], ['location_id', 'product_id'], ['quantity:sum', 'reserved_quantity:sum'])
         for line in self:
-            key = (line.site_id.id, line.product_id.id)
+            key = (line.site_id.id, line.product_id.id, line.task_id.id)
             base, unit = line.normalized_uom_id, line.product_uom_id
             eligible = sum(q - r for loc, product, q, r in quants if product == line.product_id and loc._child_of(line.issue_id.source_location_id) and loc.company_id == line.company_id)
             line.available_qty = base._compute_quantity(max(0, eligible), unit, round=False)
