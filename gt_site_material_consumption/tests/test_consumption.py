@@ -15,6 +15,8 @@ C = fields.Command.create
 
 
 class ConsumptionCase(SmcCase):
+    rate = 2.35
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -27,7 +29,7 @@ class ConsumptionCase(SmcCase):
         cls.doc = cls.env['gt.smc.consumption'].with_user(cls.engineer)
         cls.baseline = cls.env['gt.smc.plan'].with_user(cls.manager).create(dict(
             site_id=cls.site.id, line_ids=[C(dict(product_id=cls.product.id, product_uom_id=cls.unit.id,
-                                                  planned_qty=1000, budget_unit_rate=2.35))]))
+                                                  planned_qty=1000, budget_unit_rate=cls.rate))]))
         cls.baseline.action_submit()
         cls.baseline.with_user(cls.approver).action_approve()
         test_issue.TestMaterialIssue.receive(cls, 1200)
@@ -38,6 +40,10 @@ class ConsumptionCase(SmcCase):
         cls.issue.with_user(cls.supervisor).action_approve()
         cls.issue.with_user(cls.storekeeper).action_create_transfer()
         picking = cls.issue.with_user(cls.storekeeper).picking_ids
+        cls.finish_issue(picking)
+
+    @classmethod
+    def finish_issue(cls, picking):
         picking.move_ids.picked = True
         picking.button_validate()
 

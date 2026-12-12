@@ -1,0 +1,196 @@
+"""Phase 5 real inventory, report contracts and permission checks."""
+from datetime import timedelta
+import logging
+import os
+from pathlib import Path
+from time import perf_counter
+
+from odoo import fields
+from odoo.exceptions import AccessError, UserError
+from odoo.tests import tagged
+
+from .common import PREFIX
+from . import test_consumption, test_phase4
+from ..models.report import PDF_COLUMNS
+
+C = fields.Command.create
+_logger = logging.getLogger(__name__)
+
+
+@tagged('post_install', '-at_install')
+class TestReporting(test_consumption.ConsumptionCase):
+    request = test_phase4.TestPhase4.request
+    approve_return = test_phase4.TestPhase4.approve_return
+    correction = test_phase4.TestPhase4.correction
+    authorize = test_phase4.TestPhase4.authorize
+    reconcile = test_phase4.TestPhase4.reconcile
+    complete = test_phase4.TestPhase4.complete
+    remove = test_phase4.TestPhase4.remove
+    rate = 400
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.returns = cls.env['gt.smc.return'].with_user(cls.engineer)
+        cls.corrections = cls.env['gt.smc.adjustment'].with_user(cls.engineer)
+        cls.recs = cls.env['gt.smc.reconciliation'].with_user(cls.controller)
+        cls.controller.write({'group_ids': [fields.Command.link(cls.env.ref('base.group_allow_export').id)]})
+
+    @classmethod
+    def finish_issue(cls, picking):
+        cls.site.write(dict(return_picking_type_id=cls.warehouse.int_type_id.id,
+                            return_location_id=cls.warehouse.lot_stock_id.id,
+                            reconciliation_manager_id=cls.controller.id))
+        # Receive the independently verified existing balance before completing the issue.
+        src = cls.env.ref('stock.stock_location_suppliers')
+        dest = cls.site.location_id
+        receipt = cls.env['stock.picking'].create(dict(
+            picking_type_id=cls.warehouse.in_type_id.id, location_id=src.id, location_dest_id=dest.id,
+            move_ids=[C(dict(product_id=cls.product.id, uom_id=cls.unit.id, product_uom_qty=50,
+                             location_id=src.id, location_dest_id=dest.id))]))
+        receipt.action_confirm()
+        receipt.move_ids.quantity = 50
+        receipt.move_ids.picked = True
+        receipt.button_validate()
+        opening = cls.env['gt.smc.opening'].with_user(cls.controller).create(
+            dict(site_id=cls.site.id, evidence_ids=test_phase4.proof()))
+        opening.action_submit()
+        opening.with_user(cls.manager).action_approve()
+        cls.complete(cls, picking, 800)
+        picking.backorder_ids.action_assign()
+        cls.complete(cls, picking.backorder_ids)
+
+    def wizard(self, user=None, **kw):
+        return self.env['gt.smc.report.wizard'].with_user(user or self.controller).create(
+            dict(dict(company_id=self.a.id, site_id=self.site.id), **kw))
+
+    def test_workflow(self):
+        w = self.wizard()
+        self.assertEqual(self.physical(), 1250)
+        self.assertEqual(w._rows('issue')[0]['completed'], 1200)
+        doc = self.review(1050, 30, extra=True)
+        self.assertEqual(doc.state, 'pending_manager')
+        self.assertEqual(w.manager_review, 1)
+        action = w.with_context(smc_card='manager_review').action_view()
+        report = w.env[action['res_model']]
+        self.assertEqual(report.search(action['domain']).source_id, doc.id)
+        doc.with_user(self.manager).action_approve_excess()
+        self.assertEqual(w._rows('comparison')[0]['commitment'], 1080)
+        self.assertEqual(self.physical(), 1250)
+        posted = self.post(doc)
+        self.assertEqual(w._rows('finance')[0]['variance_value'], 32000)
+        ret = self.approve_return(20)
+        ret.action_create_transfer()
+        self.complete(ret.picking_ids)
+        self.authorize(self.correction(posted, 10)).action_post()
+        rec = self.reconcile()
+        rec.with_user(self.manager).action_reconcile()
+        w.invalidate_recordset()
+        row, = w._rows('finance')
+        expected = dict(planned=1000, gross_installed=1050, installed_reversal=10, installed=1040,
+                        waste=30, consumed=1070, variance=70, variance_percent='7.00%', remaining=-70,
+                        excess=70, tolerance=1050, breach=20, commitment=0, projected=1070,
+                        budget=400000, installed_value=416000, waste_value=12000, usage_value=428000,
+                        variance_value=28000, historical_value=428000)
+        for name, value in expected.items():
+            self.assertEqual(row[name], value, name)
+        self.assertEqual((w.variance_value, w.historical_waste, w.exceptions), (28000, 12000, 0))
+        for kind in ('stock', 'snapshot'):
+            stock, = w._rows(kind)
+            self.assertEqual([stock[k] for k in ('opening', 'issued', 'returned', 'expected', 'physical',
+                                                'difference', 'residual')], [50, 1200, 20, 160, 160, 0, 0])
+        self.assertEqual(w._rows('waste')[0]['historical_waste'], 12000)
+        action = w.action_view()
+        records = report.search(action['domain'])
+        self.assertEqual(records.export_data(['variance_value'])['datas'], [[28000]])
+        self.assertEqual(report._read_group(action['domain'], ['site_id'], ['__count'])[0][1], 1)
+        for view in ('graph', 'pivot', 'search'):
+            self.assertIn(view, report.get_view(view_type=view)['arch'])
+        with self.assertRaises(UserError):
+            self.site.with_user(self.manager).action_close()
+        ret = self.approve_return(160)
+        ret.action_create_transfer()
+        self.complete(ret.picking_ids)
+        self.assertEqual(w._rows('snapshot')[0]['physical'], 160)
+        self.assertEqual(w._rows('stock')[0]['physical'], 0)
+        self.reconcile().with_user(self.manager).action_reconcile()
+        self.site.with_user(self.manager).action_close()
+        self.assertEqual(w._rows('finance')[0]['variance_value'], 28000)
+
+    def test_security(self):
+        for user in (self.manager, self.controller, self.admin, self.engineer, self.supervisor, self.storekeeper):
+            w = self.wizard(user)
+            self.assertIn('action_view', w.get_view(view_type='form')['arch'])
+            self.assertEqual(w.active_sites, 1)
+            self.assertEqual(w.action_reset()['context'], {})
+        w = self.wizard(self.engineer)
+        self.assertNotIn('budget', w._rows('comparison')[0])
+        records = w.env['gt.smc.report'].search(w.action_view()['domain'])
+        self.assertTrue(records)
+        self.assertNotIn('budget', records.fields_get())
+        w.report_type = 'finance'
+        for fn in (w.action_view, w.action_print, lambda: records.read(['budget']),
+                   lambda: records.export_data(['budget']), lambda: records._read_group([], [], ['budget:sum']),
+                   lambda: records.create({}), lambda: records.write({'planned': 2}), records.unlink,
+                   lambda: w.env['ir.actions.report']._render_qweb_html(PREFIX + 'statement', w.ids),
+                   lambda: self.wizard(self.engineer, company_id=self.b.id)._sites(),
+                   lambda: self.wizard(self.engineer, site_id=self.new_site(engineer_ids=[]).id)._sites()):
+            with self.assertRaises(AccessError), self.env.cr.savepoint():
+                fn()
+        self.assertFalse(records.with_user(self.controller).search([('id', 'in', records.ids)]))
+
+    def test_revision(self):
+        self.post(self.review(800))
+        plan = self.revision(self.baseline)
+        plan.line_ids.write(dict(planned_qty=1200, budget_unit_rate=450))
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        self.baseline = plan
+        self.post(self.review(200))
+        w = self.wizard()
+        row, = w._rows('finance')
+        self.assertEqual([row[k] for k in ('historical_value', 'budget', 'usage_value', 'variance_value')],
+                         [410000, 540000, 450000, -90000])
+        w.mode = 'period'
+        with self.assertRaises(UserError):
+            w._rows('comparison')
+        w = w.with_context(tz='Asia/Kolkata')
+        w.date_from = w.date_to = fields.Date.context_today(w)
+        self.assertEqual(sum(r['consumed'] for r in w._rows('history')), 1000)
+        self.assertFalse(w._includes(fields.Datetime.to_datetime(w.date_from) - timedelta(hours=6)))
+
+    def test_unplanned(self):
+        self.site.allow_unplanned_issue = True
+        vals = self.line(5, task_id=self.task.id, plan_line_id=False, unplanned_reason='Extra works')
+        doc = self.review(extra=True, line_ids=[C(vals)])
+        doc.with_user(self.manager).action_approve_excess()
+        self.post(doc)
+        w = self.wizard(task_id=self.task.id)
+        row, = w._rows('finance')
+        self.assertTrue(row['unplanned'])
+        self.assertEqual((row['variance'], row['basis'], row['variance_percent']), (5, 'missing', 'N/A'))
+        self.assertNotIn('usage_value', row)
+        self.assertTrue(w.coverage)
+        with self.assertRaises(UserError):
+            w._rows('stock')
+
+    def test_pdfs(self):
+        self.post(self.review(500, 30))
+        self.reconcile().with_user(self.manager).action_reconcile()
+        w = self.wizard()
+        for kind in PDF_COLUMNS:
+            with self.subTest(statement=kind):
+                w.report_type = kind
+                action = w.action_print()
+                engine = w.env['ir.actions.report']
+                html = engine._render_qweb_html(action['report_name'], w.ids)[0]
+                self.assertIn(self.product.name.encode(), html)
+                self.assertEqual(b'Operational budget-rate' in html, kind == 'finance')
+                if os.getenv('SMC_PDF_EVIDENCE') == '1':
+                    start = perf_counter()
+                    pdf, fmt = engine.with_context(force_report_rendering=True)._render_qweb_pdf(
+                        action['report_name'], w.ids)
+                    self.assertEqual(fmt, 'pdf')
+                    self.assertTrue(pdf.startswith(b'%PDF'))
+                    (Path(__file__).resolve().parents[1] / '.test' / (kind + '.pdf')).write_bytes(pdf)
+                    _logger.info('Statement %s generated in %.3fs', kind, perf_counter() - start)
