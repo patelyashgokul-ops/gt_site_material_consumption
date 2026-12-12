@@ -42,12 +42,17 @@ class Issue(models.Model):
     last_issue_date = fields.Datetime(compute='_compute_fulfillment')
     state = fields.Selection([(s, s.replace('_', ' ').title()) for s in STATES], default='draft', required=True, readonly=True, tracking=True, copy=False, index=True)
     has_unplanned = fields.Boolean(compute='_compute_unplanned', store=True)
+    over_plan_warning = fields.Boolean(compute='_compute_over_plan_warning')
     notes = fields.Text()
 
     @api.depends('line_ids.is_unplanned')
     def _compute_unplanned(self):
         for issue in self:
             issue.has_unplanned = any(issue.line_ids.mapped('is_unplanned'))
+
+    def _compute_over_plan_warning(self):
+        for issue in self:
+            issue.over_plan_warning = any(qty > 0 for qty in issue.line_ids.mapped('over_plan_qty'))
 
     def _compute_fulfillment(self):
         for issue in self:
@@ -96,7 +101,7 @@ class Issue(models.Model):
 
     @api.model
     def _protected(self):
-        return {'name', 'state', 'project_id', 'warehouse_id', 'picking_type_id', 'source_location_id', 'destination_location_id', 'requested_by', 'submitted_by', 'submitted_at', 'approved_by', 'approved_at', 'rejected_by', 'rejected_at', 'rejection_reason', 'cancellation_reason', 'partial_closure_reason', 'picking_ids', 'picking_count', 'first_issue_date', 'last_issue_date', 'has_unplanned'}
+        return {'name', 'state', 'project_id', 'warehouse_id', 'picking_type_id', 'source_location_id', 'destination_location_id', 'requested_by', 'submitted_by', 'submitted_at', 'approved_by', 'approved_at', 'rejected_by', 'rejected_at', 'rejection_reason', 'cancellation_reason', 'partial_closure_reason', 'picking_ids', 'picking_count', 'first_issue_date', 'last_issue_date', 'has_unplanned', 'over_plan_warning'}
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -172,6 +177,10 @@ class Issue(models.Model):
             return
         for issue in self:
             users = issue.site_id.manager_id if purpose != 'Process material issue' else issue.site_id.storekeeper_ids
+            if purpose == 'Review material issue':
+                users = (issue.site_id.manager_id | issue.site_id.supervisor_ids).filtered(
+                    lambda u: u not in (issue.requested_by | issue.submitted_by)
+                    and (not issue.has_unplanned or u.has_group(PREFIX + 'group_manager') or u.has_group(PREFIX + 'group_admin')))
             for user in users.filtered(lambda u: u.active and issue.company_id in u.company_ids):
                 issue.activity_schedule('mail.mail_activity_data_todo', user_id=user.id, summary=purpose)
 

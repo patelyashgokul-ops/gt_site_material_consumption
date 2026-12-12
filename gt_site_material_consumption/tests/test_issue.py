@@ -403,3 +403,67 @@ class TestMaterialIssue(SmcCase):
         self.complete(self.transfer(issue))
         self.assertEqual(issue.plan_id, original)
         self.assertEqual(issue.line_ids.planned_qty_snapshot, 2)
+
+    def test_native_return_preserves_gross_issue(self):
+        self.receive(10)
+        issue = self.authorized(10)
+        picking = self.transfer(issue)
+        self.complete(picking)
+        action = picking.action_return()
+        returned = self.env['stock.picking'].with_user(self.storekeeper).browse(action['res_id'])
+        self.assertFalse(returned.gt_smc_issue_id)
+        returned.action_confirm()
+        returned.action_assign()
+        returned.move_ids.quantity = 4
+        self.complete(returned)
+        self.assertEqual(issue.line_ids.issued_qty, 10)
+        self.assertEqual(self.stock(self.site.location_id), 6)
+        self.assertTrue(self.site.reconciliation_warning)
+
+    def test_existing_legacy_site_requires_configuration(self):
+        site = self.new_site(source_location_id=False, issue_picking_type_id=False)
+        self.assertTrue(site.read(['name']))
+        with self.assertRaises(ValidationError):
+            site.action_activate()
+
+    def test_wrong_operation_and_unsafe_subtree(self):
+        for vals in ({'issue_picking_type_id': self.warehouse.in_type_id.id},
+                     {'source_location_id': self.site.location_id.id},
+                     {'source_location_id': self.warehouse.view_location_id.id}):
+            with self.assertRaises(ValidationError), self.env.cr.savepoint():
+                self.site.write(vals)
+        safe = self.env['stock.location'].create({'name': 'Internal parent', 'company_id': self.a.id,
+            'usage': 'internal', 'location_id': self.warehouse.view_location_id.id})
+        nested = self.new_site(location_id=self.env['stock.location'].create({'name': 'Nested site', 'company_id': self.a.id,
+            'usage': 'internal', 'location_id': safe.id}).id)
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.site.write({'source_location_id': safe.id})
+
+    def test_invalid_lot_and_duplicate_serial(self):
+        self.product.tracking = 'serial'
+        lots = self.env['stock.lot'].create([{'name': 'SMC S'+str(n), 'product_id': self.product.id, 'company_id': self.a.id} for n in range(2)])
+        for lot in lots:
+            self.receive(1, lot=lot)
+        issue = self.authorized(2)
+        picking = self.transfer(issue)
+        other_product = self.env['product.product'].create({'name': 'Other tracked material', 'type': 'consu', 'is_storable': True, 'tracking': 'lot'})
+        wrong = self.env['stock.lot'].create({'name': 'Wrong lot', 'product_id': other_product.id, 'company_id': self.a.id})
+        with self.assertRaises((UserError, ValidationError)), self.env.cr.savepoint():
+            picking.move_line_ids[:1].lot_id = wrong
+        picking.move_line_ids[-1].lot_id = picking.move_line_ids[:1].lot_id
+        with self.assertRaises((UserError, ValidationError)), self.env.cr.savepoint():
+            self.complete(picking)
+        self.assertEqual(issue.line_ids.issued_qty, 0)
+
+    def test_missing_unplanned_reason_and_activities(self):
+        self.site.allow_unplanned_issue = True
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            self.issue(is_unplanned=True, plan_line_id=False)
+        issue = self.issue()
+        issue.action_submit()
+        count = len(issue.sudo().activity_ids)
+        with self.assertRaises(UserError):
+            issue.action_submit()
+        self.assertEqual(len(issue.sudo().activity_ids), count)
+        self.assertTrue(count)
+        self.assertNotIn(issue.requested_by.id, issue.sudo().activity_ids.user_id.ids)

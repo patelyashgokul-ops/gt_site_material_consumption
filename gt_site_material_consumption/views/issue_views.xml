@@ -42,7 +42,7 @@
           <h1>
             <field name="name"/>
           </h1>
-          <group>
+          <div class="alert alert-warning" role="status" invisible="not over_plan_warning">One or more materials exceed the selected plan baseline. Review each Over Plan Qty before approval. This is an issue warning; consumption variance is determined separately.<field name="over_plan_warning" invisible="1"/></div><group>
             <group>
               <field name="company_id" readonly="id != False"/>
               <field name="site_id" readonly="id != False"/>
@@ -87,7 +87,7 @@
               <field name="cancelled_qty"/>
               <field name="cumulative_gross_qty" optional="hide"/>
               <field name="outstanding_approved_qty" optional="hide"/>
-              <field name="over_plan_qty" optional="hide"/>
+              <field name="over_plan_qty" optional="show"/>
             </list>
           </field>
           <notebook>
