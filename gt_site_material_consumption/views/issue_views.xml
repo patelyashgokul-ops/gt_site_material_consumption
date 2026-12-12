@@ -93,9 +93,9 @@
           <notebook>
             <page string="Reasons and Notes">
               <field name="unplanned_issue_reason" readonly="state != 'draft'"/>
-              <field name="rejection_reason" readonly="state != 'draft'"/>
-              <field name="cancellation_reason" readonly="state != 'draft'"/>
-              <field name="partial_closure_reason" readonly="state != 'draft'"/>
+              <field name="rejection_reason" readonly="1"/>
+              <field name="cancellation_reason" readonly="1"/>
+              <field name="partial_closure_reason" readonly="1"/>
               <field name="notes" readonly="state != 'draft'"/>
             </page>
           </notebook>
