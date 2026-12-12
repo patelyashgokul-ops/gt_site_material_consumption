@@ -5,7 +5,8 @@
 <menuitem id="menu_plans" name="Material Plans" parent="menu_operations" action="action_plans" sequence="20"/>
 <menuitem id="menu_configuration" name="Configuration" parent="menu_root" sequence="20" groups="group_manager"/>
 <menuitem id="menu_site_configuration" name="Site Configuration" parent="menu_configuration" action="action_sites"/>
-<menuitem id="menu_reporting" name="Reporting" parent="menu_root" sequence="30" groups="group_manager,group_controller"/>
+<menuitem id="menu_reporting" name="Reporting" parent="menu_root" sequence="30" groups="group_user"/>
 <menuitem id="menu_audit" name="Approval History" parent="menu_reporting" action="action_audit"/>
 <menuitem id="menu_roles" name="Site Material Roles" parent="menu_configuration" action="action_roles" groups="group_admin"/></odoo>
+
 

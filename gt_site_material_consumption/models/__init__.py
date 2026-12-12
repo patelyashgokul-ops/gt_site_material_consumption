@@ -21,3 +21,4 @@ from . import material_return
 from . import return_stock
 from . import adjustment
 from . import reconciliation
+from . import report

@@ -15,9 +15,10 @@
     'depends': ['stock', 'project', 'mail'],
     'data': ['security/groups.xml', 'security/ir.access.csv', 'views/site_views.xml',
              'views/plan_views.xml', 'views/role_views.xml', 'views/audit_views.xml', 'views/menus.xml',
-             'views/issue_views.xml', 'views/consumption_views.xml', 'views/control_views.xml'],
+             'views/issue_views.xml', 'views/consumption_views.xml', 'views/control_views.xml', 'views/report_views.xml', 'views/statements.xml'],
     'application': True,
     'installable': True,
 }
+
 
 
