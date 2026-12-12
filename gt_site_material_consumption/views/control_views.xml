@@ -6,6 +6,7 @@
     <field name="inherit_id" ref="view_site_form"/>
     <field name="arch" type="xml">
       <xpath expr="//header" position="inside">
+        <button name="action_check_closure" type="object" string="Check Closure" groups="gt_site_material_consumption.group_manager" invisible="state != 'active'"/>
         <button name="action_reopen" type="object" string="Reopen Site" groups="gt_site_material_consumption.group_manager" invisible="state != 'closed'"/>
       </xpath>
       <xpath expr="//sheet/notebook" position="inside">

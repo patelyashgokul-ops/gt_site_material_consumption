@@ -35,6 +35,21 @@ def check_stock(site, products, required):
         physical[key] += q.quantity
         free[key] += q.quantity - q.reserved_quantity
     serials = set(products.filtered(lambda p: p.tracking == 'serial').ids)
+    serial_ids = [lot for (product, lot), qty in required.items() if product in serials and qty > 0]
+    if serial_ids:
+        history = site.env['stock.move.line'].sudo().search([
+            ('state', '=', 'done'), ('lot_id', 'in', serial_ids), ('quantity', '>', 0),
+            '|', ('location_id', '=', site.location_id.id), ('location_dest_id', '=', site.location_id.id)],
+            order='date,id')
+        withdrawn = set()
+        for detail in history:
+            move = detail.move_id
+            if move.gt_smc_consumption_line_id or move.gt_smc_return_line_id:
+                withdrawn.add(detail.lot_id.id)
+            elif move.gt_smc_issue_line_id or move.gt_smc_adjustment_line_id.adjustment_id.state == 'posted':
+                withdrawn.discard(detail.lot_id.id)
+        if withdrawn:
+            raise UserError(site.env._('This serial requires a completed reissue or verified reversal.'))
     for key, qty in required.items():
         if qty > 0 and (min(physical[key], free[key] + reserved[key]) < qty - 1e-9
                         or key[0] in serials and (qty != 1 or physical[key] != 1)):

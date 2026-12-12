@@ -53,7 +53,9 @@ class ProductTemplate(models.Model):
 
     def write(self, vals):
         if {'uom_id', 'company_id', 'type', 'is_storable', 'tracking'} & vals.keys():
-            if (self.env['gt.smc.plan.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)])
+            if (any(self.env[model].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)], limit=1)
+                    for model in ('gt.smc.return.line', 'gt.smc.opening.line', 'gt.smc.reconciliation.line'))
+                    or self.env['gt.smc.plan.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)])
                     or 'gt.smc.issue.line' in self.env and self.env['gt.smc.issue.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)])
                     or self.env['gt.smc.consumption.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)])):
                 raise UserError(_('Products used in material plans cannot change inventory identity.'))
@@ -66,6 +68,11 @@ class Uom(models.Model):
     def write(self, vals):
         if {'relative_factor', 'relative_uom_id', 'factor'} & vals.keys():
             descendants = self.sudo().search([('id', 'child_of', self.ids)])
+            if (self.env['gt.smc.return.line'].sudo().search_count([
+                    '|', ('product_uom_id', 'in', descendants.ids), ('normalized_uom_id', 'in', descendants.ids)])
+                    or self.env['gt.smc.opening.line'].sudo().search_count([('normalized_uom_id', 'in', descendants.ids)])
+                    or self.env['gt.smc.reconciliation.line'].sudo().search_count([('product_uom_id', 'in', descendants.ids)])):
+                raise UserError(_('Inventory units in site balance history cannot change conversion factors.'))
             if (self.env['gt.smc.plan.line'].sudo().search_count(['|', ('product_uom_id', 'in', descendants.ids), ('normalized_uom_id', 'in', descendants.ids)])
                     or 'gt.smc.issue.line' in self.env and self.env['gt.smc.issue.line'].sudo().search_count(['|', ('product_uom_id', 'in', descendants.ids), ('normalized_uom_id', 'in', descendants.ids)])
                     or self.env['gt.smc.consumption.line'].sudo().search_count(['|', ('product_uom_id', 'in', descendants.ids), ('normalized_uom_id', 'in', descendants.ids)])):

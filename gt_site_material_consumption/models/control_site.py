@@ -62,6 +62,9 @@ class ControlSite(models.Model):
         for site in self:
             if not site.return_picking_type_id or not site.return_location_id:
                 raise UserError(_('Configure the return destination and operation type first.'))
+            if (not site.location_id.active or site.location_id.usage != 'internal'
+                    or site.location_id.company_id != site.company_id):
+                raise UserError(_('The dedicated site source must be active and internal.'))
             if self.env['stock.rule'].sudo().search_count([
                     ('action', 'in', ['push', 'pull_push']), ('location_src_id', '=', site.return_location_id.id)]):
                 raise UserError(_('Return to a direct destination without push rules.'))
@@ -74,6 +77,40 @@ class ControlSite(models.Model):
             if self.env['gt.smc.return'].sudo().search_count([('site_id', 'in', self.ids)]):
                 raise UserError(_('Return configuration is frozen once return history exists.'))
         return super().write(vals)
+
+    def _closure_activity(self):
+        return self.activity_ids.filtered(lambda a: a.automated and a.summary == 'Resolve site closure blockers')
+
+    def action_check_closure(self):
+        """Persist reminders on a successful preflight RPC. A failed close
+        rolls back its whole transaction, including any new activities."""
+        self.ensure_one()
+        self.check_access('write')
+        lock_sites(self)
+        self._ensure_operational()
+        if not assigned(self, self.env.user, MANAGER):
+            raise AccessError(_('Only the assigned manager can review site closure.'))
+        activity = self._closure_activity()
+        try:
+            self._check_closure()
+        except UserError as error:
+            if not activity:
+                self.activity_schedule('mail.mail_activity_data_todo', user_id=self.manager_id.id,
+                                       summary='Resolve site closure blockers')
+            message = str(error)
+            level = 'warning'
+        else:
+            activity.action_feedback()
+            message = _('The site currently meets the closure requirements.')
+            level = 'success'
+        return dict(type='ir.actions.client', tag='display_notification',
+                    params=dict(message=message, type=level, sticky=level == 'warning'))
+
+    def action_close(self):
+        with self.env.cr.savepoint():
+            result = super().action_close()
+            self._closure_activity().action_feedback()
+            return result
 
     def _check_closure(self):
         result = super()._check_closure()

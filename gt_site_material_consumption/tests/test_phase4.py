@@ -514,3 +514,92 @@ class TestPhase4(test_consumption.ConsumptionCase):
         self.remove(1)
         row = self.reconcile().line_ids
         self.assertEqual((row.discrepancy_qty, row.cost_basis), (-1, 'ambiguous'))
+
+    def test_adoption_requires_baseline(self):
+        self.site = self.new_site(reconciliation_manager_id=self.controller.id,
+                                  return_location_id=self.warehouse.lot_stock_id.id,
+                                  return_picking_type_id=self.warehouse.int_type_id.id)
+        self.receive_site(self.product, 15)
+        self.site.action_activate()
+        rec = self.reconcile()
+        self.assertTrue(rec.missing_baseline)
+        self.assertEqual(rec.line_ids.discrepancy_status, 'missing')
+        with self.assertRaises(UserError):
+            rec.with_user(self.manager).action_reconcile()
+        self.opening()
+        rec.action_generate()
+        self.assertEqual((rec.line_ids.opening_qty, rec.line_ids.gross_issued_qty,
+                          rec.line_ids.discrepancy_qty), (15, 0, 0))
+        rec.with_user(self.manager).action_reconcile()
+        doc = self.approve_return(15)
+        doc.action_create_transfer()
+        self.complete(doc.picking_ids)
+        self.assertEqual(self.physical(), 0)
+
+    def test_company_and_site_boundaries(self):
+        source = self.post(self.review(60))
+        adj = self.correction(source, 10)
+        ret = self.request()
+        rec = self.reconcile()
+        for obj in (adj, ret, rec, ret.line_ids, rec.line_ids, adj.line_ids, adj.evidence_ids):
+            other = obj.with_user(self.admin).with_context(allowed_company_ids=[self.b.id])
+            self.assertFalse(other.search([('id', '=', obj.id)]))
+            with self.assertRaises(AccessError):
+                other.read(['id', 'site_id'])
+        other_site = self.new_site()
+        other_site.action_activate()
+        with self.assertRaises(UserError):
+            self.correction(source, 1, site_id=other_site.id)
+        with self.assertRaises(UserError):
+            self.correction(source, 1, company_id=self.b.id)
+        with self.assertRaises(UserError):
+            self.correction(source, 1, line_ids=[C(dict(source_id=self.issue.sudo().picking_ids.move_ids.id,
+                                                       requested_reversal_qty=1))])
+        self.manager.write({'group_ids': [fields.Command.link(self.env.ref(PREFIX+'group_supervisor').id)]})
+        self.site.write(dict(supervisor_ids=[fields.Command.link(self.manager.id)]))
+        adj.with_user(self.manager).action_submit()
+        with self.assertRaisesRegex(UserError, 'independent'):
+            adj.with_user(self.manager).action_approve()
+
+    def test_closure_blockers_and_activities(self):
+        site = self.site.with_user(self.manager)
+        self.remove(1200)
+        self.opening()
+        self.reconcile().with_user(self.manager).action_reconcile()
+        ret = self.request()
+        for i in range(2):
+            self.assertEqual(site.action_check_closure()['params']['type'], 'warning')
+        self.assertEqual(len(site._closure_activity()), 1)
+        with self.assertRaisesRegex(UserError, 'pending site'):
+            site.action_close()
+        ret.with_user(self.manager).action_cancel('Never submitted')
+        draft = self.corrections.create(dict(site_id=self.site.id, adjustment_type='issue',
+            original_issue_id=self.issue.id, reason='Traceability', corrected_reference='Correct reference'))
+        with self.assertRaisesRegex(UserError, 'pending site'):
+            site.action_close()
+        draft.with_user(self.manager).action_cancel('Not needed')
+        site.action_close()
+        self.assertFalse(site._closure_activity())
+
+    def test_reservations_and_partial_policy(self):
+        self.site.write(dict(allow_partial_returns=False, require_return_evidence=True))
+        doc = self.request(500)
+        with self.assertRaises(UserError):
+            doc.action_submit()
+        doc.write(dict(evidence_ids=proof()))
+        doc.action_submit()
+        doc.with_user(self.manager).action_approve()
+        doc = doc.with_user(self.storekeeper)
+        doc.action_create_transfer()
+        p = doc.picking_ids
+        with self.assertRaises(UserError), self.env.cr.savepoint():
+            self.complete(p, 300)
+        self.assertEqual((self.physical(), doc.line_ids.returned_qty), (1200, 0))
+        site = self.site.with_user(self.manager)
+        with self.assertRaises(UserError):
+            site.action_close()
+        self.review(700)
+        with self.assertRaises(UserError):
+            self.review(1)
+        self.complete(p)
+        self.assertEqual(self.physical(), 700)

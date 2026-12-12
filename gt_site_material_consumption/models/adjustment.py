@@ -161,6 +161,15 @@ class Adjustment(models.Model):
 
     def _restore(self):
         site = self.site_id
+        def on_hand():
+            groups = self.env['stock.quant'].sudo()._read_group([
+                ('company_id', '=', site.company_id.id), ('location_id', '=', site.location_id.id),
+                ('product_id', 'in', self.line_ids.product_id.ids), ('owner_id', '=', False), ('package_id', '=', False)],
+                ['product_id', 'lot_id'], ['quantity:sum'])
+            return {(p.id, lot.id): qty for p, lot, qty in groups}
+
+        before = on_hand()
+        expected = defaultdict(float)
         source = site.consumption_location_id if self.adjustment_type == 'installed' else site.wastage_location_id
         transfer = self.env['stock.picking'].create({
             ADJ: self.id, 'picking_type_id': site.consumption_picking_type_id.id, 'origin': self.name,
@@ -186,6 +195,7 @@ class Adjustment(models.Model):
             raise UserError(_('Every approved reversal must complete together.'))
         for m in transfer.move_ids:
             line = m[AL]
+            expected[m.product_id.id, line.lot_id.id] += m.quantity_product_uom
             if (m.state != 'done' or m.move_dest_ids or m.is_scrap or m.company_id != self.company_id
                     or m.origin_returned_move_id != line.original_stock_move_id or m.product_id != line.product_id
                     or abs(m.quantity_product_uom - line.approved_reversal_qty) > 1e-9 or not m.move_line_ids
@@ -195,6 +205,9 @@ class Adjustment(models.Model):
                 raise UserError(_('The completed reversal does not match its authorization.'))
             self._event('reversal_completed', move=line.original_stock_move_id, picking=transfer,
                         data={'reversal': m.id, 'quantity': m.quantity_product_uom, 'lot': line.lot_id.id})
+        after = on_hand()
+        if any(abs(after.get(k, 0) - before.get(k, 0) - qty) > 1e-9 for k, qty in expected.items()):
+            raise UserError(_('The verified physical increase does not match the reversal.'))
         return transfer
 
 
@@ -279,6 +292,7 @@ class AdjustmentLine(models.Model):
         self.invalidate_recordset(['actual_reversed_qty', 'previously_reversed_qty', 'available_reversal_qty'])
         serials = self.filtered(lambda l: l.product_id.tracking == 'serial').lot_id
         if serials:
+            self.env.cr.execute('SELECT id FROM stock_lot WHERE id IN %s ORDER BY id FOR UPDATE', [tuple(serials.ids)])
             self.env.cr.execute('UPDATE stock_lot SET write_date=write_date WHERE id IN %s', [tuple(serials.ids)])
             if self.env['stock.quant'].sudo().search_count([
                     ('lot_id', 'in', serials.ids), ('location_id.usage', 'in', ['internal', 'transit']),

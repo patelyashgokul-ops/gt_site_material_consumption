@@ -64,6 +64,9 @@ class Opening(models.Model):
                 ('site_id', '=', self.site_id.id), ('state', 'in', ['reconciled', 'exceptions']),
                 ('missing_baseline', '=', False)]):
             raise UserError(_('A reviewed reconciliation already established the opening basis.'))
+        if self.env['gt.smc.movement.review'].sudo().search_count([
+                ('site_id', '=', self.site_id.id), ('state', '!=', 'approved')], limit=1):
+            raise UserError(_('Resolve outstanding external movement reviews before adopting a baseline.'))
         lines, members, stock = capture(self.site_id)
         values = []
         for p, l, pkg, owner, qty, reserved in stock:
