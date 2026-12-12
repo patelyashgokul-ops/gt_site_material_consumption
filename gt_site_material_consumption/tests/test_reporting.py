@@ -24,7 +24,7 @@ _logger = logging.getLogger(__name__)
 
 
 @tagged('post_install', '-at_install')
-class TestReporting(test_consumption.ConsumptionCase):
+class TestReporting(test_consumption.ConsumptionCase, HttpCase):
     request = test_phase4.TestPhase4.request
     approve_return = test_phase4.TestPhase4.approve_return
     correction = test_phase4.TestPhase4.correction
@@ -284,7 +284,6 @@ class TestReporting(test_consumption.ConsumptionCase):
                     self.render_pdf(w, kind)
 
     def render_pdf(self, wizard, kind):
-        self.env['ir.config_parameter'].set_str('report.url', HttpCase.base_url())
         start = perf_counter()
         engine = wizard.env['ir.actions.report'].with_context(force_report_rendering=True)
         pdf, fmt = engine._render_qweb_pdf(PREFIX + 'statement', wizard.ids)
