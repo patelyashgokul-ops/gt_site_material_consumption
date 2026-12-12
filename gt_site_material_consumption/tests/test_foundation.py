@@ -231,7 +231,7 @@ class TestFoundation(SmcCase):
         self.assertEqual(before,(self.env['stock.move'].search_count([]),self.env['stock.quant'].search_count([])))
 
     def test_T45_closed_site(self):
-        self.site.action_close()
+        self.close_reconciled()
         self.denied(self.plan)
         self.denied(self.site.action_activate)
 

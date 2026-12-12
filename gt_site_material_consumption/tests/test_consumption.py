@@ -542,7 +542,7 @@ class TestConsumption(ConsumptionCase):
         self.assertTrue(next_doc.requires_manager_approval)
         next_doc.with_user(self.manager).action_cancel('Unused')
         self.remove(200)
-        self.site.action_close()
+        self.close_reconciled()
         self.assertEqual(self.site.state, 'closed')
         with self.assertRaises(UserError):
             self.entry()
@@ -608,7 +608,7 @@ class TestConsumption(ConsumptionCase):
         doc.action_submit()
         doc.with_user(self.supervisor).action_reject('Incorrect observation')
         self.remove(1200)
-        self.site.action_close()
+        self.close_reconciled()
         with self.assertRaises(UserError):
             doc.action_reset_draft()
         self.assertEqual(doc.state, 'rejected')

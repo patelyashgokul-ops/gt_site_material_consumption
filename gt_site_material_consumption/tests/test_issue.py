@@ -669,7 +669,7 @@ class TestMaterialIssue(SmcCase):
             self.transfer(issue)
         self.assertFalse(issue.sudo().picking_ids)
         issue.with_user(self.approver).action_cancel('No eligible company-owned stock')
-        self.site.action_close()
+        self.close_reconciled()
         with self.assertRaises(UserError):
             self.env['gt.smc.issue'].with_user(self.engineer).create({'site_id': self.site.id,
                 'company_id': self.a.id, 'plan_id': issue.plan_id.id})

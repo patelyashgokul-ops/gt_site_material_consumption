@@ -67,6 +67,20 @@ class SmcCase(TransactionCase):
         plan.with_user(self.approver).action_approve()
         return plan
 
+    def close_reconciled(self):
+        """Existing closure scenarios now require a real reviewed balance."""
+        self.site.write(dict(reconciliation_manager_id=self.controller.id))
+        doc = self.env['gt.smc.reconciliation'].with_user(self.controller).create({'site_id': self.site.id})
+        doc.action_generate()
+        for review in self.env['gt.smc.movement.review'].with_user(self.controller).search([('site_id', '=', self.site.id)]):
+            review.write(dict(explanation='Verified test stock removal', classification='transfer',
+                              evidence_ids=[fields.Command.create(dict(filename='check.txt', file='Y2hlY2s='))]))
+            review.action_submit()
+            review.with_user(self.manager).action_approve()
+        doc.action_generate()
+        doc.with_user(self.manager).action_reconcile()
+        self.site.with_user(self.manager).action_close()
+
     def revision(self, plan=None):
         plan=plan or self.approved()
         action=plan.action_create_revision('Revised material requirements')
