@@ -49,7 +49,7 @@ def decision(doc, action):
                 res_model='gt.smc.control.decision', context={'default_' + doc._key: doc.id, 'default_mode': action})
 
 
-def reason_required(reason):
+def reason_required(self, reason):
     if not isinstance(reason, str) or not reason.strip():
         raise UserError(_('A specific reason is required.'))
 
@@ -96,7 +96,6 @@ class Control(models.AbstractModel):
     rejection_reason = fields.Text(readonly=True)
     cancellation_reason = fields.Text(readonly=True)
     notes = fields.Text()
-    state = fields.Selection(COMMON, default='draft', required=True, index=True, readonly=True, tracking=True)
     _reference_unique = models.Constraint('UNIQUE(company_id,name)', 'Document number already used.')
 
     def _auth(self, roles, independent=False):
@@ -257,7 +256,7 @@ class Control(models.AbstractModel):
             self._check(('submitted',), self._approvers, True)
             if reason is None:
                 return decision(self, 'reject')
-            reason_required(reason)
+            reason_required(self, reason)
             self._change('rejected', self._key[:-3] + '_rejected', reason, rejected_by=self.env.uid,
                          rejected_at=fields.Datetime.now(), rejection_reason=reason)
         return True
@@ -268,7 +267,7 @@ class Control(models.AbstractModel):
             self._check(('draft', 'submitted', 'rejected') + self._cancellable(), MANAGER)
             if reason is None:
                 return decision(self, 'cancel')
-            reason_required(reason)
+            reason_required(self, reason)
             self._cancel_operations()
             self._change('cancelled', self._key[:-3] + '_cancelled', reason, cancellation_reason=reason)
         return True

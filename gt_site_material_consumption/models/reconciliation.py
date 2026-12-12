@@ -14,7 +14,7 @@ from .adjustment import CLASSES
 from .common import FINANCE
 from .consumption import identity, timestamp
 from .consumption_line import clean_defaults, measure
-from .control import Control, REVIEW, MANAGER, decision, reason_required, relation
+from .control import COMMON, Control, REVIEW, MANAGER, decision, reason_required, relation
 
 
 def digest(value):
@@ -45,6 +45,7 @@ class Opening(models.Model):
     _description = 'Verified opening inventory'
     _key = 'opening_id'
     _prefix = 'OPN'
+    state = fields.Selection(COMMON, default='draft', required=True, index=True, readonly=True, tracking=True)
     _editors = ('controller', 'supervisor', 'engineer')
     _purposes = {'submitted': 'Review opening inventory'}
 
@@ -60,7 +61,8 @@ class Opening(models.Model):
         if self.sudo().search_count([('site_id', '=', self.site_id.id), ('state', '=', 'approved')]):
             raise UserError(_('An opening baseline already exists.'))
         if self.env['gt.smc.reconciliation'].sudo().search_count([
-                ('site_id', '=', self.site_id.id), ('state', 'in', ['reconciled', 'exceptions'])]):
+                ('site_id', '=', self.site_id.id), ('state', 'in', ['reconciled', 'exceptions']),
+                ('missing_baseline', '=', False)]):
             raise UserError(_('A reviewed reconciliation already established the opening basis.'))
         lines, members, stock = capture(self.site_id)
         values = []
@@ -167,6 +169,7 @@ class MovementReview(models.Model):
     _description = 'External movement explanation'
     _key = 'review_id'
     _prefix = 'EXT'
+    state = fields.Selection(COMMON, default='draft', required=True, index=True, readonly=True, tracking=True)
     _inputs = {'classification', 'explanation'}
     _purposes = {'submitted': 'Approve external movement explanation', 'draft': 'Investigate external movement'}
 
@@ -214,7 +217,7 @@ class MovementReview(models.Model):
         with self.env.cr.savepoint():
             self._check(('draft', 'rejected'), REVIEW)
             self._verify_movement()
-            reason_required(self.explanation)
+            reason_required(self, self.explanation)
             if not self.classification or self.classification == 'unresolved':
                 raise UserError(_('Choose a verified explanation before submission.'))
             self._proof()
@@ -242,7 +245,7 @@ class MovementReview(models.Model):
             self._check(('submitted',), MANAGER, True)
             if reason is None:
                 return decision(self, 'reject')
-            reason_required(reason)
+            reason_required(self, reason)
             self._change('draft', 'movement_rejected', reason, rejection_reason=reason,
                          rejected_at=fields.Datetime.now(), rejected_by=self.env.uid)
         return True
@@ -297,7 +300,8 @@ class Reconciliation(models.Model):
     def _calculate(self):
         opening, lines, members, stock, reviews, corrections, plan, fingerprint = self._basis()
         before = opening.members or {}
-        missing = any(members.get(key) != value for key, value in before.items())
+        missing = (not opening and self.site_id.opening_required) or any(
+            members.get(key) != value for key, value in before.items())
         totals = defaultdict(lambda: defaultdict(float))
         for line in opening.line_ids:
             totals[line.product_id.id]['opening_qty'] += line.opening_qty
@@ -321,6 +325,10 @@ class Reconciliation(models.Model):
             incoming = ml.location_dest_id == self.site_id.location_id
             row['unclassified_inbound_qty' if incoming else 'unclassified_outbound_qty'] += qty
             review = mapping.get(ml.id)
+            if missing and not opening:
+                # Pre-adoption movements may belong to a forthcoming baseline.
+                # Do not schedule reviews that would outlive the cutoff.
+                continue
             if not review:
                 new.append(ml)
             amendment = amendments.get(review.id) if review else None
@@ -406,7 +414,7 @@ class Reconciliation(models.Model):
             if exceptions:
                 if reason is None:
                     return decision(self, 'close_exceptions')
-                reason_required(reason)
+                reason_required(self, reason)
             elif self.missing_baseline or self.unclassified_movement_count or any(
                     l.residual_discrepancy_qty or l.coverage_difference or l.count_discrepancy_qty for l in self.line_ids):
                 raise UserError(_('Resolve the opening basis, external movements and remaining differences first.'))

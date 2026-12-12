@@ -84,7 +84,7 @@ class Adjustment(models.Model):
 
     def _validate_draft(self):
         for doc in self:
-            reason_required(doc.reason)
+            reason_required(self, doc.reason)
             for key in ('original_issue_id', 'original_return_id', 'original_consumption_id', 'review_id'):
                 ref = doc[key]
                 if ref and (ref.site_id != doc.site_id or ref.company_id != doc.company_id):
@@ -112,7 +112,7 @@ class Adjustment(models.Model):
                 raise UserError(_('Choose an approved explanation and the corrected classification.'))
             self.review_id._verify_movement()
         else:
-            reason_required(self.corrected_reference)
+            reason_required(self, self.corrected_reference)
             record = self.original_issue_id if kind == 'issue' else self.original_return_id
             if not record or not record.sudo().picking_ids.move_ids.filtered(lambda m: m.state == 'done'):
                 raise UserError(_('Select an original document with a completed transfer.'))

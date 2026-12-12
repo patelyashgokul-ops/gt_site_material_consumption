@@ -362,7 +362,7 @@ class TestPhase4(test_consumption.ConsumptionCase):
             if tracking == 'serial':
                 with self.assertRaises(UserError):
                     self.request(1, product_id=product.id, allocation_ids=[C(dict(site_stock_id=stock.id, quantity=1))])
-            use = self.entry(plan_id=plan.id, line_ids=[C(self.line(1, product_id=product.id,
+            use = self.entry(plan_id=plan.id, line_ids=[C(dict(installed_qty=1, product_id=product.id, product_uom_id=product.uom_id.id,
                 plan_line_id=line.id, allocation_ids=[C(dict(lot_id=lots[1].id, quantity=1))]))])
             use.action_submit()
             use.with_user(self.supervisor).action_review()

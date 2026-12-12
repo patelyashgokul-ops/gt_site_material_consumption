@@ -28,13 +28,13 @@ def allowed(doc):
     return doc and _scope.get() == (doc._name, doc.id)
 
 
-def deny():
+def deny(self):
     raise UserError(_('Use the authorized site return or correction. Stock identity and completed history are protected.'))
 
 
 def guard_defaults(records, vals, keys):
     if any(records.env.context.get('default_' + key) or vals.get(key) and not _scope.get() for key in keys):
-        deny()
+        deny(records)
 
 
 def target(records, vals, key, model, create=False):
@@ -52,7 +52,7 @@ class ReturnTransfer(models.Model):
             doc = self.with_context({'allowed_company_ids': self.company_id.ids, 'lang': self.env.lang})
             doc._verify()
             if doc.picking_ids:
-                deny()
+                deny(self)
             with authorized(doc):
                 picking = doc._make_transfer()
             doc._change('in_progress', 'return_transfer', picking=picking)
@@ -91,7 +91,7 @@ class ReturnTransfer(models.Model):
         for line in self.line_ids:
             line._outstanding()
         if not completed or picking.state != 'done':
-            deny()
+            deny(self)
         partial = any(l.remaining_qty > 1e-9 for l in self.line_ids)
         if partial and (not self.site_id.allow_partial_returns or not self.picking_ids.filtered(
                 lambda p: p.state not in ('cancel', 'done'))):
@@ -119,7 +119,7 @@ class Picking(models.Model):
     def _guard(self):
         for picking in self._protected():
             if not allowed(picking[RET] or picking[ADJ]):
-                deny()
+                deny(self)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -134,7 +134,7 @@ class Picking(models.Model):
     def write(self, vals):
         guard_defaults(self, vals, [RET, ROOT, ADJ])
         if {RET, ROOT, ADJ} & vals.keys() and not _scope.get():
-            deny()
+            deny(self)
         self._guard()
         for key in ('backorder_id', 'return_id'):
             target(self, vals, key, 'stock.picking')._guard()
@@ -146,7 +146,7 @@ class Picking(models.Model):
 
     def unlink(self):
         if self._protected():
-            deny()
+            deny(self)
         return super().unlink()
 
     def action_cancel(self):
@@ -166,7 +166,7 @@ class Picking(models.Model):
                 or self.company_id != doc.company_id or self.picking_type_id != doc.picking_type_id or self.owner_id
                 or doc.site_id.return_location_id != self.location_dest_id or doc.site_id.location_id != self.location_id
                 or doc.site_id.return_picking_type_id != self.picking_type_id):
-            deny()
+            deny(self)
         outstanding = {line.id: line._outstanding() for line in doc.line_ids}
         for m in self.move_ids:
             line = m[RL]
@@ -175,11 +175,11 @@ class Picking(models.Model):
                     or m.location_dest_id != self.location_dest_id or m.restrict_partner_id or m.is_scrap
                     or m.origin_returned_move_id != line.original_stock_move_id or m.move_dest_ids
                     or not isfinite(m.quantity) or m.quantity < 0 or m.quantity > m.product_uom_qty + 1e-9):
-                deny()
+                deny(self)
             m.move_line_ids._verify_details()
             lot = m[LOT].id
             if m.quantity > outstanding[line.id].get(lot, -1) + 1e-9:
-                deny()
+                deny(self)
             outstanding[line.id][lot] -= m.quantity
 
     def button_validate(self):
@@ -194,7 +194,7 @@ class Picking(models.Model):
             doc = self[RET]
             doc._operator(('in_progress', 'partial'))
             if self.state in ('done', 'cancel'):
-                deny()
+                deny(self)
             doc._verify()
             self._verify_return()
             with authorized(doc):
@@ -226,7 +226,7 @@ class Move(models.Model):
             if allowed(doc):
                 continue
             if not edit or move[AL] or move.state in ('cancel', 'done'):
-                deny()
+                deny(self)
             doc.with_env(self.env)._operator(('in_progress', 'partial'))
 
     @api.model_create_multi
@@ -241,7 +241,7 @@ class Move(models.Model):
 
     def write(self, vals):
         if set(vals) & {RL, AL, LOT}:
-            deny()
+            deny(self)
         self._guard_move(set(vals) <= {'quantity', 'picked', 'move_line_ids'})
         target(self, vals, 'picking_id', 'stock.picking')._guard()
         target(self, vals, 'origin_returned_move_id', 'stock.move')._guard_move()
@@ -310,7 +310,7 @@ class MoveLine(models.Model):
                     or ml.lot_name or ml.owner_id or ml.package_id or ml.result_package_id
                     or ml.location_id != m.location_id or ml.location_dest_id != m.location_dest_id
                     or not isfinite(ml.quantity) or ml.quantity < 0 or ml.quantity > m.product_uom_qty + 1e-9):
-                deny()
+                deny(self)
 
     @api.model_create_multi
     def create(self, vals_list):

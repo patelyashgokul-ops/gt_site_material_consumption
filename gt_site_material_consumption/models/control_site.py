@@ -22,10 +22,20 @@ class ControlSite(models.Model):
     reconciliation_notes = fields.Text()
     adjustment_ids = fields.One2many('gt.smc.adjustment', 'site_id', readonly=True)
     closed_stock_exception = fields.Boolean(readonly=True, copy=False)
+    opening_required = fields.Boolean(readonly=True, copy=False)
 
     @api.model_create_multi
     def create(self, vals_list):
-        return super().create([dict(v, closed_stock_exception=False) for v in vals_list])
+        return super().create([dict(v, closed_stock_exception=False, opening_required=False) for v in vals_list])
+
+    def action_activate(self):
+        with self.env.cr.savepoint():
+            result = super().action_activate()
+            for site in self:
+                if self.env['stock.quant'].sudo().search_count([
+                        ('location_id', '=', site.location_id.id), ('quantity', '!=', 0)], limit=1):
+                    super(Site, site).write({'opening_required': True})
+            return result
 
     @api.constrains('return_location_id', 'return_picking_type_id', 'reconciliation_manager_id',
                     'warehouse_id', 'company_id', 'location_id')
@@ -57,7 +67,7 @@ class ControlSite(models.Model):
                 raise UserError(_('Return to a direct destination without push rules.'))
 
     def write(self, vals):
-        if 'closed_stock_exception' in vals or 'adjustment_ids' in vals:
+        if {'closed_stock_exception', 'adjustment_ids', 'opening_required'} & vals.keys():
             raise AccessError(_('Use the controlled site workflow.'))
         if {'return_location_id', 'return_picking_type_id', 'allow_partial_returns', 'require_return_evidence'} & vals.keys():
             lock_sites(self)
@@ -95,7 +105,7 @@ class ControlSite(models.Model):
                 raise AccessError(_('The assigned Project Manager may reopen a closed site.'))
             if reason is None:
                 return decision(self, 'reopen')
-            reason_required(reason)
+            reason_required(self, reason)
             super(Site, self).write({'state': 'active', 'closed_stock_exception': False})
             self._validate_issue_configuration()
             self._check_consumption_locations()

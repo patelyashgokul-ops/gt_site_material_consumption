@@ -38,7 +38,7 @@ def check_stock(site, products, required):
     for key, qty in required.items():
         if qty > 0 and (min(physical[key], free[key] + reserved[key]) < qty - 1e-9
                         or key[0] in serials and (qty != 1 or physical[key] != 1)):
-            raise UserError(_('Insufficient eligible site stock. Check reservations, commitments and tracking. Unpack stock first and exclude third-party stock.'))
+            raise UserError(site.env._('Insufficient eligible site stock. Check reservations, commitments and tracking. Unpack stock first and exclude third-party stock.'))
 
 
 class MaterialReturn(models.Model):
@@ -78,7 +78,7 @@ class MaterialReturn(models.Model):
     def _validate_draft(self):
         for doc in self:
             doc.site_id._validate_return()
-            reason_required(doc.return_reason)
+            reason_required(self, doc.return_reason)
             doc.line_ids._validate()
 
     def write(self, vals):
@@ -156,7 +156,7 @@ class MaterialReturn(models.Model):
             self._check(('partial',), MANAGER)
             if reason is None:
                 return decision(self, 'close_partial')
-            reason_required(reason)
+            reason_required(self, reason)
             self._cancel_operations()
             self._change('closed_partial', 'return_closed_partial', reason, partial_closure_reason=reason)
         return True
@@ -255,7 +255,7 @@ class ReturnLine(models.Model):
             if (not product.active or not product.is_storable or product.type != 'consu'
                     or product.company_id and product.company_id != line.company_id):
                 raise ValidationError(_('Return active inventory goods for this company.'))
-            reason_required(line.return_reason)
+            reason_required(self, line.return_reason)
             for qty in (line.requested_qty, line.approved_qty):
                 base = normalize(line.product_uom_id, product.uom_id, qty)
                 if abs(base - line.product_uom_id._compute_quantity(qty, product.uom_id, round=False)) > 1e-9:
