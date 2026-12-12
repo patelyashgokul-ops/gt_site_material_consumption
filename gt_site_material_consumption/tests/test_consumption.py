@@ -5,7 +5,7 @@ from unittest.mock import patch
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import tagged
-from odoo.tests.common import new_test_user
+from odoo.tests.common import HttpCase, new_test_user
 from psycopg2 import IntegrityError
 
 from .common import SmcCase, PREFIX
@@ -549,4 +549,25 @@ class TestConsumption(SmcCase):
         doc.with_user(self.supervisor).action_review()
         self.post(doc)
         self.assertEqual(doc.line_ids.with_user(self.controller).installed_cost, self.a.currency_id.round(5*2.35))
+
+
+
+@tagged('post_install', '-at_install')
+class TestConsumptionDownload(SmcCase, HttpCase):
+    def test_evidence_http(self):
+        plan = self.approved()
+        doc = self.env['gt.smc.consumption'].with_user(self.engineer).create(dict(
+            site_id=self.site.id, plan_id=plan.id, line_ids=[C(dict(product_id=self.product.id,
+                product_uom_id=self.unit.id, plan_line_id=plan.line_ids.id, installed_qty=1))]))
+        proof = doc.env['gt.smc.consumption.evidence'].create(dict(consumption_id=doc.id, filename='proof.txt',
+            evidence_type='measurement', file='U2l0ZSBpbnNwZWN0aW9u'))
+        att = self.env['ir.attachment'].search([('res_model','=',proof._name), ('res_id','=',proof.id),
+                                                ('res_field','=','file')])
+        paths = ['/web/content/%s' % att.id, '/web/content/%s/%s/file' % (proof._name, proof.id)]
+        for who, status in [(self.engineer, 200), (self.outsider, 404)]:
+            self.authenticate(who.login, who.login)
+            for path in paths:
+                response = self.url_open(path)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(b'Site inspection' in response.content, status == 200)
 
