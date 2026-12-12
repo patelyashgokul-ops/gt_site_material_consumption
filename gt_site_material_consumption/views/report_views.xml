@@ -14,7 +14,7 @@
           <div class="d-flex flex-wrap align-items-center gap-3 mb-3">
             <h1>Material dashboard</h1>
             <button class="btn btn-primary" type="object" name="action_view" context="{'smc_card':'closure'}">
-              <field name="active_sites"/> active sites · Review and closure
+              Active sites · <field name="active_sites"/> · Review and closure
             </button>
           </div>
           <group>

@@ -208,6 +208,13 @@ class Wizard(models.TransientModel):
     report_type = fields.Selection(TYPES, default='comparison', required=True)
     currency_id = fields.Many2one(related='company_id.currency_id')
 
+    @api.depends('site_id.name')
+    @api.depends_context('lang')
+    def _compute_display_name(self):
+        for wizard in self:
+            wizard.display_name = (_('Material dashboard · %s') % wizard.site_id.name
+                                   if wizard.site_id else _('Material dashboard'))
+
     @api.onchange('company_id')
     def _reset_company(self):
         self.warehouse_id = self.project_id = self.site_id = self.product_id = False

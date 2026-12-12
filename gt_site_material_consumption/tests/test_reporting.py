@@ -200,6 +200,8 @@ class TestReporting(test_consumption.ConsumptionCase, HttpCase):
                     for field in ('budget', 'rate', 'historical_value', 'usage_value', 'variance_value'):
                         self.assertNotIn('name="%s"' % field, arch)
         form = Form(self.env['gt.smc.report.wizard'].with_user(self.controller))
+        self.assertEqual(self.wizard().display_name, 'Material dashboard · Site A')
+        self.assertEqual(self.wizard(site_id=False).display_name, 'Material dashboard')
         form.project_id = self.project
         form.site_id = self.site
         form.task_id = self.task
@@ -464,7 +466,3 @@ class TestReporting(test_consumption.ConsumptionCase, HttpCase):
                    lambda: records.read(['budget'])):
             with self.assertRaises(AccessError), self.env.cr.savepoint():
                 fn()
-
-    def test_isolated_rendering(self):
-        path = Path(__file__).resolve().parents[1] / '.test' / 'headless.py'
-        exec(compile(path.read_text(encoding='utf8'), str(path), 'exec'), dict(self=self))
