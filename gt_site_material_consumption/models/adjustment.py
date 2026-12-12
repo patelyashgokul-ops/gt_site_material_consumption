@@ -177,7 +177,7 @@ class Adjustment(models.Model):
         for move in transfer.move_ids:
             line = move[AL]
             move.move_line_ids = [fields.Command.clear(), fields.Command.create(dict(
-                move_id=move.id, product_id=line.product_id.id, uom_id=line.product_uom_id.id,
+                move_id=move.id, picking_id=transfer.id, product_id=line.product_id.id, uom_id=line.product_uom_id.id,
                 quantity=line.approved_reversal_qty, lot_id=line.lot_id.id, location_id=source.id,
                 location_dest_id=site.location_id.id))]
         transfer.move_ids.picked = True
@@ -189,7 +189,7 @@ class Adjustment(models.Model):
             if (m.state != 'done' or m.move_dest_ids or m.is_scrap or m.company_id != self.company_id
                     or m.origin_returned_move_id != line.original_stock_move_id or m.product_id != line.product_id
                     or abs(m.quantity_product_uom - line.approved_reversal_qty) > 1e-9 or not m.move_line_ids
-                    or any(ml.state != 'done' or ml.lot_id != line.lot_id or ml.location_id != source
+                    or any(ml.state != 'done' or ml.picking_id != transfer or ml.lot_id != line.lot_id or ml.location_id != source
                            or ml.product_id != line.product_id or ml.location_dest_id != site.location_id
                            or ml.owner_id or ml.package_id or ml.result_package_id for ml in m.move_line_ids)):
                 raise UserError(_('The completed reversal does not match its authorization.'))

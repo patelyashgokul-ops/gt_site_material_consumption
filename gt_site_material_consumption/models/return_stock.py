@@ -96,6 +96,8 @@ class ReturnTransfer(models.Model):
         if partial and (not self.site_id.allow_partial_returns or not self.picking_ids.filtered(
                 lambda p: p.state not in ('cancel', 'done'))):
             raise UserError(_('Complete in full or retain the outstanding quantity on an authorized backorder.'))
+        for backorder in picking.backorder_ids:
+            backorder._verify_return()
         dates = completed.mapped('date')
         self._change('partial' if partial else 'returned', 'return_partial' if partial else 'return_returned',
                      picking=picking, data={str(m.id): m.quantity_product_uom for m in completed},
@@ -324,7 +326,10 @@ class MoveLine(models.Model):
         target(self, vals, 'move_id', 'stock.move')._guard_move()
         target(self, vals, 'picking_id', 'stock.picking')._guard()
         result = super().write(vals)
-        self._verify_details()
+        # During native splitting the move changes picking before its details.
+        # Check the finished backorder in _sync, after both writes.
+        if not _scope.get():
+            self._verify_details()
         return result
 
     def unlink(self):
