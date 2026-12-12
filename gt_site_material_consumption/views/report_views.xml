@@ -34,8 +34,8 @@
               <field name="snapshot_id" invisible="report_type != 'snapshot'" domain="[('company_id','=',company_id),('site_id','=?',site_id),('state','in',['reconciled','exceptions'])]" options="{'no_create': True}"/>
             </group>
           </group>
-          <div class="alert alert-info" invisible="mode != 'period'">Select Consumption History, Wastage or a transfer report. Dates use your timezone. Stock and plan comparisons require Current Position.</div>
-          <div class="alert alert-info" invisible="material_rows">No comparison or consumption rows in this scope.</div>
+          <div role="status" class="alert alert-info" invisible="mode != 'period'">Select Consumption History, Wastage or a transfer report. Dates use your timezone. Stock and plan comparisons require Current Position.</div>
+          <div role="status" class="alert alert-info" invisible="material_rows">No comparison or consumption rows in this scope.</div>
           <field name="material_rows" invisible="1"/>
           <h3>Current workload</h3>
           <div class="d-flex flex-wrap gap-2 mb-4">
@@ -72,7 +72,7 @@
           </div>
           <div groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller,gt_site_material_consumption.group_admin" invisible="mode != 'current'">
             <h3>Budget and usage · <field name="currency_id" readonly="1"/></h3>
-            <div class="alert alert-warning" invisible="not coverage"><field name="coverage"/></div>
+            <div role="status" class="alert alert-warning" invisible="not coverage"><field name="coverage"/></div>
             <div class="d-flex flex-wrap gap-2 mb-3">
               <button type="object" name="action_view" class="btn btn-light border text-start p-3 flex-grow-1" context="{'smc_card':'finance'}" invisible="mode != 'current'">
                 <span class="d-block text-muted">Approved budget</span><field name="budget" class="fs-4 fw-bold"/>
@@ -90,9 +90,17 @@
                 <span class="d-block text-muted">Historical waste</span><field name="historical_waste" class="fs-4 fw-bold"/>
               </button>
             </div>
+            <div class="mb-3">Costed rows <field name="costed"/> · Missing rates <field name="uncosted"/></div>
+            <div invisible="task_id">
+              <h4>Shared inventory estimates</h4>
+              <div class="alert alert-warning" role="status" invisible="not stock_coverage"><field name="stock_coverage"/></div>
+              <button name="action_view" type="object" class="btn btn-light border p-3" context="{'smc_card':'stock'}">
+                Expected unused <field name="unused_value" invisible="basis != 'available'"/> · Signed residual <field name="residual_value" invisible="basis != 'available'"/> · Ambiguous rates <field name="ambiguous"/>
+              </button>
+            </div>
             <p class="text-muted">Operational budget-rate usage analysis. These amounts are not actual accounting expenses or inventory valuation.</p>
           </div>
-          <p>Shared inventory is available without a task filter. Open a report to chart or pivot row counts by site, product or workflow stage.</p>
+          <p>Shared inventory is available without a task filter. Open a report to chart or pivot results. Filter to one product before aggregating quantities.</p>
         </sheet>
       </form>
     </field>
@@ -103,6 +111,20 @@
     <field name="arch" type="xml">
       <xpath expr="//div[@name='button_box']" position="inside">
         <button name="action_analysis" type="object" class="oe_stat_button" icon="fa-bar-chart" string="Analysis"/>
+        <button name="action_documents" type="object" class="oe_stat_button" icon="fa-list" context="{'smc_documents':'issue'}" string="Issues"/>
+        <button name="action_documents" type="object" class="oe_stat_button" icon="fa-list" context="{'smc_documents':'consumption'}" string="Daily Consumption"/>
+        <button name="action_documents" type="object" class="oe_stat_button" icon="fa-list" context="{'smc_documents':'waste'}" string="Posted Waste"/>
+        <button name="action_documents" type="object" class="oe_stat_button" icon="fa-list" context="{'smc_documents':'return'}" string="Returns"/>
+        <button name="action_documents" type="object" class="oe_stat_button" icon="fa-list" context="{'smc_documents':'adjustment'}" string="Corrections"/>
+        <button name="action_documents" type="object" class="oe_stat_button" icon="fa-list" context="{'smc_documents':'reconciliation'}" string="Reviews"/>
+        <button name="action_documents" type="object" class="oe_stat_button" icon="fa-list" context="{'smc_documents':'exceptions'}" string="Exceptions"/>
+      </xpath>
+      <xpath expr="//notebook" position="before">
+        <group string="Current position" invisible="state == 'draft'">
+          <field name="reporting_plan_id" string="Effective plan"/>
+          <field name="last_review_id" string="Latest reviewed reconciliation"/>
+          <field name="closure_status" string="Review / closure"/>
+        </group>
       </xpath>
     </field>
   </record>
@@ -142,15 +164,15 @@
         <field name="breach"/>
         <field name="unplanned"/>
         <field name="basis"/>
-        <field name="rate"/>
-        <field name="budget"/>
-        <field name="installed_value"/>
-        <field name="waste_value"/>
-        <field name="usage_value"/>
-        <field name="variance_value"/>
+        <field name="rate" invisible="basis != 'available'"/>
+        <field name="budget" invisible="basis != 'available'"/>
+        <field name="installed_value" invisible="basis != 'available'"/>
+        <field name="waste_value" invisible="basis != 'available'"/>
+        <field name="usage_value" invisible="basis != 'available'"/>
+        <field name="variance_value" invisible="basis != 'available'"/>
         <field name="historical_basis"/>
-        <field name="historical_value"/>
-        <field name="historical_waste"/>
+        <field name="historical_value" invisible="historical_basis != 'available'"/>
+        <field name="historical_waste" invisible="historical_basis != 'available'"/>
 
       </list>
     </field>
@@ -187,10 +209,10 @@
         <field name="waste"/>
         <field name="consumed"/>
         <field name="historical_basis"/>
-        <field name="gross_waste_value"/>
-        <field name="reversed_waste_value"/>
-        <field name="historical_waste"/>
-        <field name="historical_value"/>
+        <field name="gross_waste_value" invisible="historical_basis != 'available'"/>
+        <field name="reversed_waste_value" invisible="historical_basis != 'available'"/>
+        <field name="historical_waste" invisible="historical_basis != 'available'"/>
+        <field name="historical_value" invisible="historical_basis != 'available'"/>
         <button type="object" name="action_source" string="Open"/>
       </list>
     </field>
@@ -229,9 +251,9 @@
         <field name="event_at"/>
         <field name="stage"/>
         <field name="basis"/>
-        <field name="rate"/>
-        <field name="unused_value"/>
-        <field name="residual_value"/>
+        <field name="rate" invisible="basis != 'available'"/>
+        <field name="unused_value" invisible="basis != 'available'"/>
+        <field name="residual_value" invisible="basis != 'available'"/>
 
       </list>
     </field>
@@ -400,4 +422,9 @@
     <field name="view_mode">form</field><field name="context">{'default_report_type':'excess'}</field>
   </record>
   <menuitem id="menu_open_excess" name="Excess Consumption" parent="menu_reporting" action="open_excess" sequence="5"/>
+  <record id="pending_excess" model="ir.actions.act_window">
+    <field name="name">Pending Excess Consumption</field><field name="res_model">gt.smc.consumption</field>
+    <field name="view_mode">list,form</field><field name="domain">[('state','=','pending_manager')]</field>
+  </record>
+  <menuitem id="menu_pending_excess" name="Pending Excess Consumption" parent="menu_approvals" action="pending_excess" sequence="10"/>
 </odoo>

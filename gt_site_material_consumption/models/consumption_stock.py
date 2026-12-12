@@ -48,7 +48,9 @@ class ConsumptionPosting(models.Model):
 
     def _check_stock(self, include_commitments):
         lines = self.line_ids
-        if lines:
+        # Review reserves allowance for all approvals. At posting the locked
+        # physical balance and outstanding returns constrain this document.
+        if lines and include_commitments:
             lines = lines.sudo() | self.env['gt.smc.consumption.line'].sudo().search([
                 ('site_id', '=', self.site_id.id), ('product_id', 'in', lines.product_id.ids),
                 ('consumption_id', '!=', self.id), ('consumption_id.state', '=', 'approved')])

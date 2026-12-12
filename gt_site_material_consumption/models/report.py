@@ -1,5 +1,6 @@
 """User-owned report slices. Never persist workflow or stock changes here."""
 from collections import defaultdict
+from uuid import uuid4
 
 from odoo import api, fields, models, _
 from odoo.exceptions import AccessError, UserError
@@ -98,13 +99,37 @@ class Report(models.TransientModel):
     baseline = fields.Char()
     status = fields.Char()
     scope = fields.Char()
+    batch = fields.Char(index=True)
     basis = fields.Char(groups=FINANCE)
     historical_basis = fields.Char(groups=FINANCE)
     for key in MONEY:
-        locals()[key] = fields.Monetary(groups=FINANCE, aggregator=False) if key != 'rate' else fields.Float(groups=FINANCE, digits=0, aggregator=False)
+        locals()[key] = fields.Monetary(groups=FINANCE) if key != 'rate' else fields.Float(groups=FINANCE, digits=0, aggregator=False)
     for key in QUANTITY:
-        locals()[key] = fields.Float(digits=0, aggregator=False)
+        locals()[key] = fields.Float(digits=0)
     del key
+
+    def _check_measures(self, domain, aggregates):
+        measures = {spec.split(':')[0] for spec in aggregates}
+        if measures.intersection(MONEY) and not financial(self.env):
+            raise AccessError(_('Financial access required.'))
+        if measures.intersection(QUANTITY + MONEY):
+            rows = self.search(domain)
+            if len(set(rows.mapped('batch'))) > 1 or len(rows.company_id) > 1:
+                raise UserError(_('Select a single report run and company.'))
+            if measures.intersection(QUANTITY) and len(rows.product_id) > 1:
+                raise UserError(_('Filter to one product to aggregate quantities.'))
+            if 'rate' in measures:
+                raise UserError(_('Unit rates cannot be aggregated.'))
+
+    @api.model
+    def _read_group(self, domain, groupby=(), aggregates=(), *args, **kwargs):
+        self._check_measures(domain, aggregates)
+        return super()._read_group(domain, groupby, aggregates, *args, **kwargs)
+
+    @api.model
+    def _read_grouping_sets(self, domain, grouping_sets, aggregates=(), order=None):
+        self._check_measures(domain, aggregates)
+        return super()._read_grouping_sets(domain, grouping_sets, aggregates, order)
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -363,7 +388,7 @@ class Wizard(models.TransientModel):
                 values, header = preview._calculate(preview=True)
                 opening = self.env['gt.smc.opening'].browse(header['opening_id'])
                 missing = header['missing_baseline']
-            stale = latest and latest.stale
+            stale = latest and (latest.stale if frozen else latest.fingerprint != header['fingerprint'])
             for data in values:
                 product = self.env['product.product'].browse(data['product_id'])
                 if not self._match(product):
@@ -444,12 +469,20 @@ class Wizard(models.TransientModel):
             for key, (model, stage) in CARDS.items():
                 w[key] = sum(1 for row in desk if row['status'] == model and row['stage'] == stage)
             w.backlog = len(desk)
-            w.exceptions = len(w._stock(sites, 'exceptions')) if w.mode == 'current' and not w.task_id else 0
+            stock = w._stock(sites, 'stock') if w.mode == 'current' and not w.task_id else []
+            w.exceptions = sum(1 for r in stock if r['unresolved'] or r['residual'] or
+                               r['status'] in ('missing', 'investigate'))
             valid = w.mode == 'current' or w.date_from and w.date_to and w.date_from <= w.date_to
             rows = w._usage(sites, 'comparison' if w.mode == 'current' else 'history') if valid else []
             w.material_rows = len(rows)
             if financial(w.env):
                 w.coverage = w._coverage(rows)
+                w.stock_coverage = w._coverage(stock)
+                w.ambiguous = sum(r.get('basis') == 'ambiguous' for r in stock)
+                w.uncosted = sum(r.get('basis') == 'missing' for r in rows)
+                w.costed = sum(r.get('basis') == 'available' for r in rows)
+                for key in ('unused_value', 'residual_value'):
+                    w[key] = w.currency_id.round(sum(r.get(key, 0) for r in stock))
                 for key in TOTALS:
                     w[key] = w.currency_id.round(sum(row.get(key, 0) for row in rows))
 
@@ -463,6 +496,12 @@ class Wizard(models.TransientModel):
     backlog = fields.Integer(compute='_dashboard')
     material_rows = fields.Integer(compute='_dashboard')
     coverage = fields.Char(compute='_dashboard', groups=FINANCE)
+    stock_coverage = fields.Char(compute='_dashboard', groups=FINANCE)
+    ambiguous = fields.Integer(compute='_dashboard', groups=FINANCE)
+    uncosted = fields.Integer(compute='_dashboard', groups=FINANCE)
+    costed = fields.Integer(compute='_dashboard', groups=FINANCE)
+    unused_value = fields.Monetary(compute='_dashboard', groups=FINANCE)
+    residual_value = fields.Monetary(compute='_dashboard', groups=FINANCE)
     for key in CARDS:
         locals()[key] = fields.Integer(compute='_dashboard')
     for key in TOTALS:
@@ -476,7 +515,9 @@ class Wizard(models.TransientModel):
         rows = self._rows(kind)
         if card in CARDS:
             rows = [r for r in rows if (r['status'], r['stage']) == CARDS[card]]
-        records = super(Report, clean_defaults(self.env['gt.smc.report'])).create([dict(row) for row in rows]) if rows else self.env['gt.smc.report']
+        batch = uuid4().hex
+        if rows:
+            super(Report, clean_defaults(self.env['gt.smc.report'])).create([dict(row, batch=batch) for row in rows])
         layout = ('comparison' if kind in ('summary', 'finance', 'excess') else
                   'stock' if kind == 'exceptions' else 'history' if kind == 'waste' else
                   'transfers' if kind in ('issue', 'return') else kind)
@@ -486,7 +527,7 @@ class Wizard(models.TransientModel):
             title += _(' · Partial cost coverage')
         return dict(type='ir.actions.act_window', name=title, res_model='gt.smc.report',
                     views=[(view.id, 'list'), (False, 'graph'), (False, 'pivot')],
-                    domain=[('id', 'in', records.ids)], context={'create': False, 'edit': False, 'delete': False},
+                    domain=[('batch', '=', batch)], context={'create': False, 'edit': False, 'delete': False},
                     help=_('No authorized rows match the selected scope.'))
 
     def action_reset(self):
@@ -505,6 +546,41 @@ class Wizard(models.TransientModel):
 
 class Site(models.Model):
     _inherit = 'gt.smc.site'
+
+    reporting_plan_id = fields.Many2one('gt.smc.plan', compute='_report_status')
+    last_review_id = fields.Many2one('gt.smc.reconciliation', compute='_report_status')
+    closure_status = fields.Char(compute='_report_status')
+
+    @api.depends_context('uid')
+    def _report_status(self):
+        for site in self:
+            site.reporting_plan_id = site._effective_plan() if site.id else False
+            latest = self.env['gt.smc.reconciliation'].search([
+                ('site_id', '=', site.id), ('state', 'in', ['reconciled', 'exceptions'])],
+                order='id desc', limit=1) if site.id else False
+            site.last_review_id = latest
+            site.closure_status = _('No review') if not latest else _('Stale review') if latest.stale else latest.state
+            if site.state == 'active' and site.manager_id == self.env.user:
+                try:
+                    site._check_closure()
+                    site.closure_status = _('Ready for closure check')
+                except UserError as error:
+                    site.closure_status = str(error)
+
+    def action_documents(self):
+        self.ensure_one()
+        self.check_access('read')
+        key = self.env.context.get('smc_documents')
+        if key not in ('issue', 'consumption', 'return', 'adjustment', 'reconciliation', 'waste', 'exceptions'):
+            raise UserError(_('Select a material document type.'))
+        if key in ('waste', 'exceptions'):
+            return self.env['gt.smc.report.wizard'].create(dict(
+                company_id=self.company_id.id, site_id=self.id, report_type=key)).action_view()
+        model = self.env['gt.smc.' + key]
+        model.check_access('read')
+        return dict(type='ir.actions.act_window', name=model._description, res_model=model._name,
+                    views=[(False, 'list'), (False, 'form')], domain=[('site_id', '=', self.id)],
+                    context={'default_site_id': self.id, 'default_company_id': self.company_id.id})
 
     def action_analysis(self):
         self.ensure_one()

@@ -167,6 +167,12 @@ class Move(models.Model):
                 raise UserError(_('Unrelated moves cannot be attached to an issue transfer.'))
             if linked and any(m.state in ('done', 'cancel') for m in linked):
                 raise UserError(_('Completed issue movement history is immutable.'))
+        elif linked and vals.get('picking_id') and vals.get('picked') is False:
+            # Native backorder creation resets picked and reparents the move
+            # before reparenting its details. Run the inverse while the old
+            # picking still owns both, keeping every identity check active.
+            super().write({'picked': False})
+            vals = {key: value for key, value in vals.items() if key != 'picked'}
         result = super().write(vals)
         self._smc_identity()
         return result
