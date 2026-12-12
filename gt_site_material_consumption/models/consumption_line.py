@@ -3,7 +3,7 @@ from collections import defaultdict
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from .common import FINANCE
+from .common import FINANCE, PREFIX
 
 KINDS = [('installed', 'Installed'), ('wastage', 'Wastage')]
 SNAPSHOT = ('planned_qty_snapshot', 'tolerance_snapshot', 'previous_posted_qty',
@@ -113,7 +113,7 @@ class ConsumptionLine(models.Model):
     is_unplanned = fields.Boolean(compute='_unplanned', store=True)
     unplanned_reason = fields.Text()
     notes = fields.Text()
-    allocation_ids = fields.One2many('gt.smc.consumption.allocation', 'consumption_line_id', copy=True)
+    allocation_ids = fields.One2many('gt.smc.consumption.allocation', 'consumption_line_id', copy=False)
     stock_move_ids = fields.One2many('stock.move', 'gt_smc_consumption_line_id', readonly=True)
     scrap_ids = fields.One2many('stock.move', 'gt_smc_consumption_line_id',
                                 domain=[('gt_smc_consumption_type', '=', 'wastage')], readonly=True)
@@ -128,7 +128,8 @@ class ConsumptionLine(models.Model):
     gross_issued = measure(compute='_live')
     gross_installed = measure(compute='_live')
     gross_wasted = measure(compute='_live')
-    pending_qty = measure(compute='_live')
+    pending_qty = measure(compute='_live', groups=','.join(
+        [FINANCE, PREFIX + 'group_engineer', PREFIX + 'group_supervisor']))
     live_planned = measure(compute='_live')
     live_posted = measure(compute='_live')
     live_commitments = measure(compute='_live')
@@ -267,7 +268,10 @@ class ConsumptionLine(models.Model):
             line.gross_wasted = totals['wastage']
             line.pending_qty = totals['pending']
             line.live_planned, _, line.live_posted, line.live_commitments, line.live_projected, line.live_allowed, line.live_excess, line.live_breach = data.values()
-            line.remaining_allowance = max(0, line.live_planned - line.live_posted - line.live_commitments)
+            # Projection excludes the current line before adding it back.
+            # Remaining base must instead count every active commitment exactly once.
+            remaining = line.live_planned - line._net(totals) - totals['approved']
+            line.remaining_allowance = max(0, line.product_id.uom_id.round(remaining) if line.product_id else 0)
 
     def _snapshot(self, data=None):
         self.ensure_one()
@@ -330,7 +334,10 @@ class ConsumptionAllocation(models.Model):
         if choice := vals.pop('site_stock_id', False):
             stock = self.env['gt.smc.site.stock'].browse(choice)
             stock.check_access('read')
-            if not stock.exists() or stock.eligible_quantity <= 0:
+            parents = (self.env['gt.smc.consumption.line'].browse(vals['consumption_line_id'])
+                       if creating else self.consumption_line_id)
+            if (not stock.exists() or stock.eligible_quantity <= 0 or stock.site_id != parents.site_id
+                    or stock.product_id != parents.product_id):
                 raise ValidationError(_('Choose an available unpackaged lot without a third-party owner.'))
             vals['lot_id'] = stock.sudo().lot_id.id
         if vals.get('package_id'):
@@ -343,7 +350,18 @@ class ConsumptionAllocation(models.Model):
             row.normalized_qty = normalize(line.product_uom_id, line.product_id.uom_id, row.quantity)
 
     def _validate_detail(self):
+        if not self:
+            return
+        # Also check direct lot_id inputs before accepting a draft. A lot name
+        # must never become visible just because it exists in the same company.
+        stock = self.env['gt.smc.site.stock'].sudo()._read_group([
+            ('site_id', 'in', self.site_id.ids), ('lot_id', 'in', self.lot_id.ids),
+            ('product_id', 'in', self.product_id.ids)],
+            ['site_id', 'product_id', 'lot_id'], ['eligible_quantity:sum'])
+        available = {(site.id, product.id, lot.id) for site, product, lot, qty in stock if qty > 0}
         for row in self:
+            if (row.site_id.id, row.product_id.id, row.lot_id.id) not in available:
+                raise ValidationError(_('Select a lot or serial with eligible stock at this site.'))
             lot = row.sudo().lot_id
             if (not row.product_id.tracking or not lot or lot.product_id != row.product_id
                     or lot.company_id and lot.company_id != row.company_id or row.package_id or row.normalized_qty <= 0):

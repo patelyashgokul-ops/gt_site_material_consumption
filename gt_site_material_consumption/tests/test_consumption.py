@@ -361,6 +361,8 @@ class TestConsumption(SmcCase):
         with self.assertRaises(UserError):
             duplicate.action_submit()
         doc = entry(lots[0], lots[1])
+        reuse = entry(lots[0], lots[2])
+        self.proof(reuse, 'wastage')
         self.proof(doc, 'wastage')
         doc.action_submit()
         doc.with_user(self.supervisor).action_review()
@@ -369,10 +371,25 @@ class TestConsumption(SmcCase):
         self.assertEqual(posted.scrap_ids.move_line_ids.lot_id, lots[1])
         self.assertEqual(self.env['stock.quant'].search([('product_id','=',product.id),
             ('location_id','=',self.site.location_id.id),('quantity','>',0)]).lot_id, lots[2])
-        reuse = entry(lots[0], lots[2])
-        self.proof(reuse, 'wastage')
+        self.assertFalse(doc.copy().line_ids.allocation_ids)
+        with self.assertRaises(UserError):
+            entry(lots[0], lots[2])
         with self.assertRaises(UserError):
             reuse.action_submit()
+
+    def test_draft_lot_must_be_present_at_site(self):
+        product, lots, plan, line = self.tracked('lot')
+        absent = self.env['stock.lot'].create(dict(name='Offsite lot', product_id=product.id, company_id=self.a.id))
+        test_issue.TestMaterialIssue.receive(self, 4, product=product, lot=absent)
+        def allocate(lot):
+            return self.entry(plan_id=plan.id, line_ids=[C(self.line(product_id=product.id, plan_line_id=line.id,
+                allocation_ids=[C(dict(lot_id=lot.id, quantity=1))]))])
+        with self.assertRaises(UserError):
+            allocate(absent)
+        valid = allocate(lots[0])
+        with self.assertRaises(UserError):
+            valid.line_ids.allocation_ids.lot_id = absent
+        self.assertEqual(valid.line_ids.allocation_ids.lot_id, lots[0])
 
     def test_lot_allocations(self):
         product, lots, plan, line = self.tracked('lot')

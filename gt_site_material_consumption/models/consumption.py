@@ -239,8 +239,11 @@ class Consumption(models.Model):
         if posting:
             # Later, independently approved exceptions cannot invalidate a prior normal commitment.
             extra = self.has_excess_consumption
-            manager = self.requires_manager_approval
+            # A released peer commitment may have removed the breach between
+            # supervisor review and manager sign-off. Validate the actual route.
+            manager = bool(self.excess_approved_by)
             if (self.has_unplanned_consumption != unplanned or not self.approved_by or not self.reviewed_by
+                    or (self.requires_manager_approval and not manager)
                     or self.reviewed_by in (self.submitted_by | self.requested_by)
                     or (manager and (self.excess_approved_by != self.approved_by or
                          self.approved_by in (self.reviewed_by | self.requested_by | self.submitted_by)))
@@ -349,6 +352,7 @@ class Consumption(models.Model):
         return True
 
     def _draft(self, reason):
+        self.site_id._ensure_operational()
         reset = dict.fromkeys(['submitted_by', 'submitted_at', 'reviewed_by', 'reviewed_at', 'approved_by',
             'approved_at', 'excess_approved_by', 'excess_approved_at', 'rejected_by', 'rejected_at', 'rejection_reason',
             'requires_manager_approval', 'has_excess_consumption', 'has_unplanned_consumption', *self._configuration()], False)
