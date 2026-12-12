@@ -253,7 +253,8 @@ class Issue(models.Model):
             self.site_id._ensure_operational()
             self.site_id._validate_issue_configuration()
             with native_scope():
-                picking = self.env['stock.picking'].create({
+                clean = {k: v for k, v in self.env.context.items() if not k.startswith('default_')}
+                picking = self.env['stock.picking'].with_context(clean).create({
                     'company_id': self.company_id.id, 'picking_type_id': self.picking_type_id.id,
                     'location_id': self.source_location_id.id, 'location_dest_id': self.destination_location_id.id,
                     'origin': self.name, 'scheduled_date': self.required_date,

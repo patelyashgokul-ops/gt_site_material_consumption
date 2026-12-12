@@ -2,6 +2,7 @@
 from odoo import fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
+from odoo.tests.common import new_test_user
 from psycopg2 import IntegrityError
 from unittest.mock import patch
 from .common import SmcCase
@@ -467,3 +468,96 @@ class TestMaterialIssue(SmcCase):
         self.assertEqual(len(issue.sudo().activity_ids), count)
         self.assertTrue(count)
         self.assertNotIn(issue.requested_by.id, issue.sudo().activity_ids.user_id.ids)
+
+    def test_full_multicompany_issue_isolation(self):
+        prefix = 'gt_site_material_consumption.'
+        def user(login, roles):
+            return new_test_user(self.env, login='smc_p2_b_'+login, company_id=self.b.id,
+                company_ids=[fields.Command.set(self.b.ids)],
+                groups=','.join(prefix+'group_'+r for r in roles))
+        manager = user('manager', ('manager',))
+        reviewer = user('reviewer', ('manager', 'supervisor'))
+        engineer = user('engineer', ('engineer',))
+        keeper = user('keeper', ('storekeeper',))
+        keeper.group_ids |= self.env.ref('stock.group_stock_user')
+        site = self.new_site(company_id=self.b.id, manager_id=manager.id,
+            supervisor_ids=[fields.Command.set(reviewer.ids)], engineer_ids=[fields.Command.set(engineer.ids)],
+            storekeeper_ids=[fields.Command.set(keeper.ids)])
+        site.action_activate()
+        ctx = {'allowed_company_ids': self.b.ids}
+        plan = self.env['gt.smc.plan'].with_user(manager).with_context(ctx).create({
+            'site_id': site.id, 'company_id': self.b.id,
+            'line_ids': [fields.Command.create(self.line_values(planned_qty=10))]})
+        plan.action_submit()
+        plan.with_user(reviewer).action_approve()
+        issue = self.env['gt.smc.issue'].with_user(engineer).with_context(ctx).create({
+            'site_id': site.id, 'company_id': self.b.id, 'plan_id': plan.id,
+            'line_ids': [fields.Command.create({'plan_line_id': plan.line_ids.id, 'product_id': self.product.id,
+                'product_uom_id': self.unit.id, 'requested_qty': 10})]})
+        issue.action_submit()
+        issue.with_user(reviewer).action_approve()
+        receipt = self.env['stock.picking'].with_company(self.b).create({'company_id': self.b.id,
+            'picking_type_id': self.warehouse_b.in_type_id.id, 'location_id': self.env.ref('stock.stock_location_suppliers').id,
+            'location_dest_id': self.warehouse_b.lot_stock_id.id,
+            'move_ids': [fields.Command.create({'product_id': self.product.id, 'uom_id': self.unit.id,
+                'company_id': self.b.id, 'product_uom_qty': 10, 'location_id': self.env.ref('stock.stock_location_suppliers').id,
+                'location_dest_id': self.warehouse_b.lot_stock_id.id})]})
+        receipt.action_confirm()
+        receipt.move_ids.quantity = 10
+        receipt.move_ids.picked = True
+        receipt.button_validate()
+        issue.with_user(keeper).action_create_transfer()
+        picking = issue.with_user(keeper).picking_ids
+        self.complete(picking)
+        self.assertEqual(issue.line_ids.issued_qty, 10)
+        with self.assertRaises(AccessError):
+            issue.with_user(self.engineer).with_context(allowed_company_ids=self.a.ids).read(['name'])
+        with self.assertRaises(AccessError):
+            picking.with_user(self.storekeeper).with_context(allowed_company_ids=self.a.ids).read(['name'])
+        self.assertFalse(self.env['gt.smc.site.stock'].with_user(self.engineer).search([('site_id', '=', site.id)]))
+        self.assertEqual(sum(self.env['gt.smc.site.stock'].with_user(engineer).with_context(ctx).search([('site_id', '=', site.id)]).mapped('quantity')), 10)
+
+    def test_same_company_other_site_stock_hidden(self):
+        other = self.new_site(engineer_ids=[fields.Command.clear()], storekeeper_ids=[fields.Command.clear()])
+        other.action_activate()
+        plan = self.plan(site_id=other.id)
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        issue = self.env['gt.smc.issue'].with_user(self.manager).create({'site_id': other.id,
+            'company_id': self.a.id, 'plan_id': plan.id,
+            'line_ids': [fields.Command.create({'plan_line_id': plan.line_ids.id, 'product_id': self.product.id,
+                'product_uom_id': self.unit.id, 'requested_qty': 10})]})
+        issue.action_submit()
+        issue.with_user(self.approver).action_approve()
+        self.receive(10)
+        issue.action_create_transfer()
+        self.complete(issue.picking_ids)
+        self.assertEqual(self.stock(other.location_id), 10)
+        with self.assertRaises(AccessError):
+            issue.with_user(self.engineer).read(['name'])
+        with self.assertRaises(AccessError):
+            issue.picking_ids.with_user(self.storekeeper).read(['name'])
+        self.assertFalse(self.env['gt.smc.site.stock'].with_user(self.engineer).search([('site_id', '=', other.id)]))
+
+    def test_backend_form_onchange_and_stock_summary(self):
+        from odoo.tests import Form
+        plan = self.approved()
+        with Form(self.env['gt.smc.issue'].with_user(self.engineer)) as form:
+            form.site_id = self.site.with_user(self.engineer)
+            form.plan_id = plan.with_user(self.engineer)
+            with form.line_ids.new() as line:
+                line.plan_line_id = plan.with_user(self.engineer).line_ids
+                self.assertEqual(line.product_id, self.product.with_user(self.engineer))
+                self.assertEqual(line.product_uom_id, self.unit.with_user(self.engineer))
+                line.requested_qty = 5
+        issue = form.record
+        self.assertEqual(issue.line_ids.approved_qty, 5)
+        issue.action_submit()
+        issue.with_user(self.approver).action_approve()
+        self.receive(5)
+        self.complete(self.transfer(issue))
+        summary = self.env['gt.smc.site.stock'].with_user(self.engineer).search([('site_id', '=', self.site.id)])
+        data = summary.read(['quantity', 'reserved_quantity', 'available_quantity', 'product_uom_id', 'lot_name'])
+        self.assertEqual(sum(d['quantity'] for d in data), 5)
+        self.assertEqual(sum(d['reserved_quantity'] for d in data), 0)
+        self.assertEqual(sum(d['available_quantity'] for d in data), 5)

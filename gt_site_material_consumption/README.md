@@ -3,9 +3,54 @@ Site Material Consumption
 Publisher: Golok Technology | Version: 20.0.1.0.0 | Odoo 20 Community
 Support: patelyash.gokul@gmail.com | Commercial price: USD 149 | License: OPL-1
 
-Phase 1 provides site configuration, material planning, approval history and
-controlled immutable revisions. Issuing stock is never actual consumption.
+Phases 1 and 2 provide site configuration, material planning, approval history,
+controlled immutable revisions and independently approved native material issues.
+Issuing stock is never actual consumption.
 Planning creates no stock moves, reservations, quant updates or accounting entries.
+
+Phase 2 material issues
+-----------------------
+Configure an active internal operation type belonging to the site's warehouse,
+and a company-specific internal source whose reservation subtree excludes every
+construction site. The default warehouse stock location is suitable only when
+site locations are outside that subtree. Existing Phase 1 sites remain readable;
+complete inventory configuration before new issue operations. Source and operation
+configuration freeze when issue history exists. No inventory is relocated.
+
+Assigned engineers, supervisors and managers create draft requests against an
+approved plan. Submission checks the currently effective approved baseline;
+approval checks it again under the site transaction lock. An independent assigned
+supervisor or manager may reduce submitted quantities and approve planned issues.
+Unplanned lines require site permission, a line reason and independent manager
+approval. A manager cannot approve their own request. Approval creates no stock.
+
+An assigned storekeeper or manager who independently holds standard Inventory
+user permissions creates the original native internal transfer. The action locks
+the site and PostgreSQL enforces one original picking per issue, including a
+cancelled original. Native reservation, existing lots/serials, partial validation,
+backorder wizards and multiple backorders preserve line authorization. A manual
+copy carries no issue authorization. Native validation checks the authorized
+company, product, locations, quantities, validator and exact quant buckets.
+Third-party owned stock is unsupported: a material with consignment stock in its
+source is refused during reservation; availability summaries exclude owners.
+
+Only completed native movement quantities count as gross issues. Reservations
+are separate; native cancellation, including the cancel-backorder wizard, retains
+completed quantities and identifies cancelled authorization. A manager supplies a
+reason to close a partial issue; pending native operations are cancelled using
+standard Inventory permissions. A completed issue cannot be fully cancelled.
+
+Site Stock is a read-only, company- and assignment-filtered SQL view of native
+quants, including on-hand, reserved, available and lot/serial names. It is available
+without broad Inventory access. Detailed transfers still require native Inventory
+ACLs. Unclassified completed site movements, including native returns, flag a
+reconciliation warning without changing gross issues or inventing consumption.
+Over-plan quantities are informational issue warnings, never consumption variance.
+
+Reusable integration tests are in tests/test_issue.py; separate-transaction races
+are in tests/issue_concurrency_checks.py. The Phase 2 evidence and report are under
+.test/. Backend list/form/search architecture and metadata checks are distinct
+from unobserved visual/CSS/responsive rendering. No Computer Use is performed.
 
 Install in an Odoo 20 Community custom addons path; update the Apps list and install
 Site Material Consumption. Dependencies are stock, project and mail only. Assign
