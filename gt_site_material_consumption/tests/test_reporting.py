@@ -220,6 +220,16 @@ class TestReporting(test_consumption.ConsumptionCase, HttpCase):
         self.assertEqual(wizard.currency_id, self.b.currency_id)
         self.assertFalse(wizard.material_rows)
         self.assertFalse(wizard._rows('finance'))
+        other.action_activate()
+        first = both.create(dict(company_id=self.a.id, site_id=self.site.id, report_type='finance'))
+        rows = both.env['gt.smc.report']
+        combined = (rows.search(first.action_view()['domain']) |
+                    rows.search(wizard.with_context(smc_card='closure').action_view()['domain']))
+        self.assertEqual(set(combined.currency_id.mapped('name')), {'INR', 'USD'})
+        scope = [('id', 'in', combined.ids)]
+        with self.assertRaises(UserError):
+            rows._read_group(scope, [], ['budget:sum'])
+        self.assertEqual(rows.with_context(allowed_company_ids=[self.a.id]).search(scope).site_id, self.site)
         with self.assertRaises(AccessError):
             wizard.with_context(allowed_company_ids=[self.a.id]).action_view()
         with self.assertRaises(AccessError):
@@ -365,6 +375,57 @@ class TestReporting(test_consumption.ConsumptionCase, HttpCase):
         item, = w._rows('finance')
         self.assertEqual(item['rate'], 450)
 
+
+    def test_card_routes_and_audit(self):
+        from ..models.report import CARDS
+
+        doc = self.review(1050, 30, extra=True)
+        w = self.wizard()
+        for card in (*CARDS, 'pending_approvals', 'ready_returns', 'exceptions', 'desk'):
+            action = w.with_context(smc_card=card).action_view()
+            count = w.env[action['res_model']].search_count(action['domain'])
+            self.assertEqual(count, w['backlog' if card == 'desk' else card], card)
+        for user in (self.engineer, self.supervisor, self.storekeeper, self.manager, self.controller, self.admin):
+            audit = self.env['gt.smc.audit'].with_user(user)
+            arch = audit.get_view(view_id=self.env.ref(PREFIX + 'audit_analysis_search').id,
+                                  view_type='search')['arch']
+            for name in ('events', 'usage', 'plan', 'issues', 'returns', 'adjustments', 'group_user', 'group_event'):
+                self.assertIn('name="%s"' % name, arch)
+            scope = [('site_id', '=', self.site.id), ('consumption_id', '=', doc.id)]
+            self.assertTrue(audit._read_group(scope, ['event_type', 'user_id'], ['__count']))
+        with self.assertRaises(UserError):
+            w.with_context(smc_card=['invalid']).action_view()
+
+    def test_fractional_reporting(self):
+        plan = self.revision(self.baseline)
+        plan.line_ids.write(dict(planned_qty=3, budget_unit_rate=12.35))
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        self.baseline = plan
+        self.post(self.review(2))
+        w = self.wizard()
+        row, = w._rows('finance')
+        self.assertEqual((row['budget'], row['usage_value'], row['historical_value'],
+                          row['variance_value']), (37.05, 24.70, 24.70, -12.35))
+        self.assertEqual(w.cost_variance_percent, '-33.33%')
+
+    def test_report_access_changes(self):
+        w = self.wizard(report_type='finance')
+        records = w.env['gt.smc.report'].search(w.action_view()['domain'])
+        self.assertEqual(records.budget, 400000)
+        self.authenticate(self.engineer.login, self.engineer.login)
+        for request_id in (w.id, self.wizard(self.engineer, report_type='finance').id):
+            response = self.url_open('/report/pdf/' + PREFIX + 'statement_body/%s' % request_id)
+            self.assertIn(response.status_code, (403, 404))
+            self.assertNotIn(b'400,000', response.content)
+            self.assertFalse(response.content.startswith(b'%PDF'))
+        self.controller.write({'group_ids': [
+            fields.Command.link(self.env.ref(PREFIX + 'group_engineer').id),
+            fields.Command.unlink(self.env.ref(PREFIX + 'group_controller').id)]})
+        for fn in (w.action_print, w.action_view, lambda: records.export_data(['budget']),
+                   lambda: records.read(['budget'])):
+            with self.assertRaises(AccessError), self.env.cr.savepoint():
+                fn()
 
     def test_isolated_rendering(self):
         path = Path(__file__).resolve().parents[1] / '.test' / 'headless.py'
