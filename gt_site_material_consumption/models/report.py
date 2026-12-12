@@ -621,6 +621,8 @@ class Wizard(models.TransientModel):
                   'transfers' if kind in ('issue', 'return') else kind)
         view = self.env.ref(PREFIX + 'analysis_' + layout)
         title = dict(self._fields['report_type']._description_selection(self.env))[kind]
+        if financial(self.env) and layout in ('comparison', 'history', 'stock'):
+            title += ' · ' + self.currency_id.name
         if financial(self.env) and self._coverage(rows):
             title += _(' · Partial cost coverage')
         views = [(view.id, 'list'), (False, 'graph'), (False, 'pivot')]

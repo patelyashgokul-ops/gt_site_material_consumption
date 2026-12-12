@@ -367,6 +367,12 @@ return chart counts completed moves, including separate backorders. Financial
 users can compare signed usage variance by project. Select the active-site
 button for current review and closure information across all materials.
 
+Open Excess Consumption to compare posted overuse with pending requests and
+approved commitments. The review columns identify the documents, reasons and
+manager decisions for each material and task. Several decisions can share one
+row. An approval within tolerance can still put projected usage over plan.
+Use Approval History for the sequence of decisions on individual records.
+
 Interpreting results
 --------------------
 An issue puts material at the site. Approval authorizes work. Posting changes

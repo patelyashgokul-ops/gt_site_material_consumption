@@ -88,8 +88,10 @@ class ConsumptionSite(models.Model):
             effective = plans.search([
                 ('site_id', 'in', sites.ids), ('company_id', '=', company.id),
                 ('state', 'in', ['approved', 'superseded']), ('effective_date', '<=', today),
-                ('approved_at', '<=', now)], order='revision_number')
-            selected.update((plan.site_id.id, plan) for plan in effective)
+                ('approved_at', '<=', now)], order='revision_number desc', limit=1 if len(sites) == 1 else None)
+            for plan in effective:
+                if not selected[plan.site_id.id]:
+                    selected[plan.site_id.id] = plan
         return selected
 
 
