@@ -311,7 +311,7 @@ class ConsumptionAllocation(models.Model):
     lot_name = fields.Char(related='lot_id.name')
     package_id = fields.Many2one('stock.package')
     site_stock_id = fields.Many2one('gt.smc.site.stock', store=False, compute='_stock_choice', inverse='_set_choice',
-        domain="[('site_id', '=', site_id), ('product_id', '=', product_id), ('available_quantity', '>', 0), ('lot_name','!=',False)]")
+        domain="[('site_id', '=', site_id), ('product_id', '=', product_id), ('eligible_quantity', '>', 0), ('lot_name','!=',False)]")
     quantity = measure(required=True, default=1)
     normalized_qty = measure(compute='_normalized', store=True)
     _unique_lot = models.Constraint('UNIQUE(consumption_line_id, allocation_type, lot_id)',
@@ -330,6 +330,8 @@ class ConsumptionAllocation(models.Model):
         if choice := vals.pop('site_stock_id', False):
             stock = self.env['gt.smc.site.stock'].browse(choice)
             stock.check_access('read')
+            if not stock.exists() or stock.eligible_quantity <= 0:
+                raise ValidationError(_('Choose an available unpackaged lot without a third-party owner.'))
             vals['lot_id'] = stock.sudo().lot_id.id
         if vals.get('package_id'):
             raise UserError(_('Unpack the material at the site before consuming it. Packaged stock is unsupported.'))

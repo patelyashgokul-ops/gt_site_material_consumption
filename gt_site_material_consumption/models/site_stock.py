@@ -8,7 +8,7 @@ class SiteStock(models.Model):
     _rec_name = 'product_id'
     # Flush pending ORM updates to the source tables before SQL view queries.
     _depends = {
-        'stock.quant': ('company_id', 'location_id', 'product_id', 'lot_id', 'quantity', 'reserved_quantity'),
+        'stock.quant': ('company_id', 'location_id', 'product_id', 'lot_id', 'quantity', 'reserved_quantity', 'owner_id', 'package_id'),
         'gt.smc.site': ('location_id', 'company_id'),
         'product.product': ('product_tmpl_id',),
         'product.template': ('uom_id',),
@@ -31,13 +31,18 @@ class SiteStock(models.Model):
         for row in self:
             row.display_name = '%s · %s · %s' % (row.product_id.display_name, row.lot_name or '-', row.available_quantity)
 
+    eligible_quantity = fields.Float(string='Available for Consumption', digits=0,
+                                     min_display_digits='Product Unit', readonly=True, aggregator=False)
+
     def init(self):
         self.env.cr.execute('''CREATE OR REPLACE VIEW gt_smc_site_stock AS
             SELECT q.id, s.id AS site_id, q.company_id, q.location_id,
                    q.product_id, t.uom_id AS product_uom_id, q.lot_id,
                    q.quantity, q.reserved_quantity,
                    q.quantity - q.reserved_quantity AS available_quantity,
-                   lot.name AS lot_name
+                   lot.name AS lot_name,
+                   CASE WHEN q.owner_id IS NULL AND q.package_id IS NULL
+                        THEN q.quantity - q.reserved_quantity ELSE 0 END AS eligible_quantity
             FROM stock_quant q JOIN gt_smc_site s ON s.location_id = q.location_id AND s.company_id = q.company_id
             JOIN product_product p ON p.id = q.product_id
             JOIN product_template t ON t.id = p.product_tmpl_id

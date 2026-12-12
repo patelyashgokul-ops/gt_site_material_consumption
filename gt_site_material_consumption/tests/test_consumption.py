@@ -516,6 +516,56 @@ class TestConsumption(SmcCase):
         with self.assertRaises(UserError):
             doc.line_ids.export_data(['budget_rate_snapshot'])
 
+    def test_closed_site_and_zero_tolerance(self):
+        self.site.consumption_tolerance = 0
+        self.post(self.review(1000))
+        next_doc = self.review(1, extra=True)
+        self.assertTrue(next_doc.requires_manager_approval)
+        next_doc.with_user(self.manager).action_cancel('Unused')
+        self.remove(200)
+        self.site.action_close()
+        self.assertEqual(self.site.state, 'closed')
+        with self.assertRaises(UserError):
+            self.entry()
+        with self.assertRaises(UserError):
+            next_doc.with_user(self.storekeeper).action_post()
+
+    def test_review_evidence_and_reauthorization(self):
+        doc = self.entry(50)
+        doc.action_submit()
+        doc.with_user(self.supervisor).write(dict(evidence_ids=[C(dict(
+            evidence_type='inspection', filename='review.txt', file='U2l0ZQ=='))]))
+        self.assertEqual(doc.evidence_ids.uploaded_by, self.supervisor)
+        doc.with_user(self.supervisor).action_review()
+        self.site.consumption_tolerance = 2
+        with self.assertRaisesRegex(UserError, 'allowance changed'):
+            self.post(doc)
+        doc.with_user(self.manager).action_reauthorize('New policy')
+        self.assertFalse(doc.approved_by)
+        with self.assertRaises(UserError):
+            self.site.write(dict(require_excess_evidence=False))
+        doc.line_ids.installed_qty = 40
+        doc.action_submit()
+        doc.with_user(self.supervisor).action_review()
+        self.post(doc)
+        self.assertEqual(doc.line_ids.tolerance_snapshot, 2)
+        self.assertEqual(self.physical(), 1160)
+
+    def test_unconfigured_and_insufficient_commitments(self):
+        self.site.write(dict(consumption_location_id=False))
+        doc = self.entry(700)
+        with self.assertRaisesRegex(UserError, 'configuration'):
+            doc.action_submit()
+        self.site.write(dict(consumption_location_id=self.dest.id))
+        doc.action_submit()
+        other = self.review(550)
+        self.proof(doc, 'excess')
+        with self.assertRaisesRegex(UserError, 'Insufficient eligible'):
+            doc.with_user(self.supervisor).action_review()
+        other.with_user(self.manager).action_cancel('No longer needed')
+        doc.with_user(self.supervisor).action_review()
+        self.assertEqual(doc.state, 'approved')
+
     def test_backend_contract(self):
         from odoo.tests import Form
         from lxml import etree

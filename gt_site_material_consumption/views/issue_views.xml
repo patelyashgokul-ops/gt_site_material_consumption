@@ -169,6 +169,7 @@
         <field name="quantity"/>
         <field name="reserved_quantity"/>
         <field name="available_quantity"/>
+        <field name="eligible_quantity"/>
         <field name="lot_name"/>
         <field name="location_id"/>
         <field name="company_id"/>
