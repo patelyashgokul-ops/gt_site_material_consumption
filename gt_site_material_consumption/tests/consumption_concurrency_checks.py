@@ -19,14 +19,14 @@ with registry.cursor() as cr:
     users = setup['res.users'].with_context(no_reset_password=True).create([
         {'name': 'Issue race '+str(i), 'login': 'smc_use_race_'+stamp+'_'+str(i),
          'company_id': company.id, 'company_ids': [fields.Command.set(company.ids)],
-         'group_ids': [fields.Command.set(groups.ids)]} for i in range(2)])
+         'group_ids': [fields.Command.set(groups.ids)]} for i in range(3)])
     location = setup['stock.location'].create({'name': 'Issue race '+stamp, 'company_id': company.id,
         'usage': 'internal', 'location_id': warehouse.view_location_id.id})
     project = setup['project.project'].create({'name': 'Issue race '+stamp, 'company_id': company.id, 'privacy_visibility': 'employees'})
     site = setup['gt.smc.site'].with_user(users[0]).create({'name': 'Issue race', 'code': 'USE-RACE'+stamp,
         'company_id': company.id, 'project_id': project.id, 'warehouse_id': warehouse.id,
         'location_id': location.id, 'manager_id': users[0].id,
-        'supervisor_ids': [fields.Command.set(users[1].ids)], 'storekeeper_ids': [fields.Command.set(users.ids)],
+        'supervisor_ids': [fields.Command.set(users[1:].ids)], 'storekeeper_ids': [fields.Command.set(users.ids)],
         'source_location_id': warehouse.lot_stock_id.id, 'issue_picking_type_id': warehouse.int_type_id.id})
     site.action_activate()
     product = setup['product.product'].create({'name': 'Issue race material '+stamp, 'type': 'consu', 'is_storable': True})
@@ -57,7 +57,7 @@ with registry.cursor() as cr:
                     consumption_picking_type_id=warehouse.int_type_id.id, require_excess_evidence=False,
                     require_wastage_evidence=False))
     reason = setup['gt.smc.wastage.reason'].create(dict(name='Breakage', code='R'+stamp))
-    user, reviewer = users.ids
+    user, reviewer = users[2].id, users[1].id
     base = dict(site_id=site.id, company_id=company.id, plan_id=plan.id, excess_reason='Changed specification')
     item = dict(plan_line_id=plan.line_ids.id, product_id=product.id, product_uom_id=product.uom_id.id)
     loc, prod, wh, site_id = location.id, product.id, warehouse.id, site.id

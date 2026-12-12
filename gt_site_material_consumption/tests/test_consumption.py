@@ -318,3 +318,234 @@ class TestConsumption(SmcCase):
     def _fail_install(self):
         raise UserError('Induced installation failure')
 
+
+    def receive_site(self, product, qty, lot=None, **details):
+        source = self.env.ref('stock.stock_location_suppliers')
+        loc = self.site.location_id
+        values = dict(product_id=product.id, uom_id=product.uom_id.id,
+                      location_id=source.id, location_dest_id=loc.id)
+        pick = self.env['stock.picking'].create(dict(picking_type_id=self.warehouse.in_type_id.id,
+            location_id=source.id, location_dest_id=loc.id, move_ids=[C(dict(values, product_uom_qty=qty))]))
+        pick.action_confirm()
+        pick.move_line_ids.unlink()
+        self.env['stock.move.line'].create(dict(values, move_id=pick.move_ids.id, picking_id=pick.id,
+            quantity=qty, lot_id=lot.id if lot else False, **details))
+        pick.move_ids.picked = True
+        pick.button_validate()
+        self.assertEqual(pick.state, 'done')
+
+    def tracked(self, tracking):
+        product = self.env['product.product'].create(dict(name='Tracked', type='consu', is_storable=True,
+                                                         tracking=tracking))
+        lots = self.env['stock.lot'].create([dict(name='Use '+s, product_id=product.id, company_id=self.a.id)
+                                             for s in 'ABC'])
+        for lot in lots:
+            self.receive_site(product, 1 if tracking == 'serial' else 20, lot)
+        plan = self.revision(self.baseline)
+        plan.write(dict(line_ids=[C(self.line_values(product_id=product.id, planned_qty=100))]))
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        line = plan.line_ids.filtered(lambda l: l.product_id == product)
+        return product, lots, plan, line
+
+    def test_H_serial(self):
+        product, lots, plan, line = self.tracked('serial')
+        def entry(first, second, n=1):
+            return self.entry(plan_id=plan.id, line_ids=[C(self.line(1, 1, product_id=product.id,
+                plan_line_id=line.id, allocation_ids=[C(dict(lot_id=first.id, quantity=n)),
+                    C(dict(lot_id=second.id, allocation_type='wastage'))]))])
+        with self.assertRaises(UserError):
+            entry(lots[0], lots[1], 2)
+        duplicate = entry(lots[0], lots[0])
+        self.proof(duplicate, 'wastage')
+        with self.assertRaises(UserError):
+            duplicate.action_submit()
+        doc = entry(lots[0], lots[1])
+        self.proof(doc, 'wastage')
+        doc.action_submit()
+        doc.with_user(self.supervisor).action_review()
+        posted = self.post(doc)
+        self.assertEqual(posted.picking_ids.move_line_ids.lot_id, lots[0])
+        self.assertEqual(posted.scrap_ids.move_line_ids.lot_id, lots[1])
+        self.assertEqual(self.env['stock.quant'].search([('product_id','=',product.id),
+            ('location_id','=',self.site.location_id.id),('quantity','>',0)]).lot_id, lots[2])
+        reuse = entry(lots[0], lots[2])
+        self.proof(reuse, 'wastage')
+        with self.assertRaises(UserError):
+            reuse.action_submit()
+
+    def test_lot_allocations(self):
+        product, lots, plan, line = self.tracked('lot')
+        row = self.env['gt.smc.site.stock'].search([('site_id','=',self.site.id),('lot_id','=',lots[1].id)])
+        doc = self.entry(plan_id=plan.id, line_ids=[C(self.line(10, 3, product_id=product.id, plan_line_id=line.id,
+            allocation_ids=[C(dict(site_stock_id=row.id, quantity=9)), C(dict(lot_id=lots[0].id, quantity=3,
+                                                                            allocation_type='wastage'))]))])
+        self.proof(doc, 'wastage')
+        with self.assertRaises(UserError):
+            doc.action_submit()
+        part = doc.line_ids.allocation_ids.filtered(lambda a: a.allocation_type == 'installed')
+        self.assertEqual(part.lot_id, lots[1])
+        part.quantity = 10
+        doc.action_submit()
+        doc.with_user(self.supervisor).action_review()
+        with self.assertRaises(UserError):
+            part.quantity = 11
+        posted = self.post(doc)
+        self.assertEqual(posted.picking_ids.move_line_ids.lot_id, lots[1])
+        self.assertEqual(posted.scrap_ids.move_line_ids.lot_id, lots[0])
+        self.assertEqual(row.quantity, 10)
+
+    def test_owner_and_package(self):
+        self.receive_site(self.product, 10, owner_id=self.env.user.partner_id.id)
+        package = self.env['stock.package'].create({})
+        self.receive_site(self.product, 10, result_package_id=package.id)
+        self.assertEqual(self.physical(), 1220)
+        doc = self.entry(1201)
+        self.proof(doc, 'excess')
+        with self.assertRaisesRegex(UserError, 'Insufficient eligible'):
+            doc.action_submit()
+        with self.assertRaisesRegex(UserError, 'Unpack'):
+            self.entry(line_ids=[C(self.line(allocation_ids=[C(dict(package_id=package.id))]))])
+
+    def test_I_security(self):
+        doc = self.review(10, 2)
+        for func in (lambda: doc.write({'state':'posted'}), lambda: doc.write({'notes':'bypass'}),
+                     lambda: doc.line_ids.write({'installed_qty':1}), doc.line_ids.unlink,
+                     lambda: doc.with_context(default_state='posted').copy()):
+            with self.assertRaises(UserError):
+                func()
+        with self.assertRaises(AccessError):
+            doc.with_user(self.manager).action_post()
+        posted = self.post(doc)
+        posted.action_post()
+        self.assertEqual(self.physical(), 1188)
+        pick, scrap = posted.picking_ids, posted.scrap_ids
+        move, detail = pick.move_ids, pick.move_line_ids
+        for func in (pick.button_validate, pick.copy, move.copy, scrap.copy, scrap.action_scrap,
+                lambda: move.write(dict(product_id=self.service.id)), lambda: move.write(dict(quantity=3)),
+                lambda: pick.write(dict(location_dest_id=self.site.location_id.id)),
+                lambda: detail.write(dict(quantity=3)), detail.action_revert, detail.unlink,
+                lambda: doc.with_user(self.manager).action_cancel('Invalid'), doc.unlink,
+                lambda: doc.line_ids.write(dict(notes='Invalid')), lambda: doc.write(dict(notes='Invalid')),
+                lambda: pick.write(dict(gt_smc_consumption_id=False)),
+                lambda: self.env['stock.move'].create(dict(gt_smc_consumption_line_id=doc.line_ids.id)),
+                lambda: self.env['stock.move.line'].create(dict(move_id=move.id)),
+                lambda: self.env['stock.move'].create(dict(origin_returned_move_id=move.id)),
+                lambda: self.env['stock.picking'].with_context(default_gt_smc_consumption_id=doc.id).create({}),
+                lambda: self.env['stock.move'].with_context(smc_posting=True).create(dict(picking_id=pick.id))):
+            with self.subTest(func=func), self.assertRaises(UserError):
+                func()
+        copy = doc.copy()
+        self.assertEqual(copy.state, 'draft')
+        self.assertFalse(copy.approved_by or copy.evidence_ids or copy.picking_count or copy.line_ids.allowed_qty)
+        events = self.env['gt.smc.audit'].search([('consumption_id', '=', doc.id)])
+        self.assertEqual(len(events.filtered(lambda a: a.event_type == 'consumption_posted')), 1)
+        self.assertEqual(events.stock_move_id, move | scrap)
+        self.assertEqual(events.filtered(lambda a: a.event_type == 'quantity_approved').quantity_details['installed'], 10)
+        self.assertFalse(doc.activity_ids)
+
+    def test_unplanned(self):
+        vals = self.line(5, task_id=self.task.id, plan_line_id=False, unplanned_reason='Extra works')
+        with self.assertRaises(UserError):
+            self.entry(line_ids=[C(vals)])
+        self.site.allow_unplanned_issue = True
+        with self.assertRaises(UserError):
+            self.entry(line_ids=[C(dict(vals, unplanned_reason=''))])
+        doc = self.review(extra=True, line_ids=[C(vals)])
+        self.assertTrue(doc.has_unplanned_consumption)
+        self.assertEqual(doc.state, 'pending_manager')
+        doc.with_user(self.manager).action_approve_excess()
+        self.assertFalse(doc.line_ids.with_user(self.controller).cost_available)
+        self.post(doc)
+        self.assertEqual(self.entry().line_ids.live_posted, 0)
+
+    def test_independence_closure(self):
+        own = self.doc.with_user(self.supervisor).create(dict(site_id=self.site.id, plan_id=self.baseline.id,
+             line_ids=[C(self.line())]))
+        own.action_submit()
+        with self.assertRaises(UserError):
+            own.action_review()
+        with self.assertRaisesRegex(UserError, 'outstanding consumption'):
+            self.site.action_close()
+        own.with_user(self.manager).action_review()
+        self.site.active = False
+        with self.assertRaises(UserError):
+            self.post(own)
+        self.site.active = True
+        own.with_user(self.manager).action_cancel('Release')
+        self.assertEqual(self.entry().line_ids.live_commitments, 0)
+        with self.assertRaises(UserError):
+            self.site.write(dict(require_wastage_evidence=False))
+
+    def test_evidence_security(self):
+        doc = self.review(3, 2)
+        evidence = doc.evidence_ids
+        att = self.env['ir.attachment'].search([('res_model','=',evidence._name),
+            ('res_field','=','file'), ('res_id','=',evidence.id)]).with_user(self.engineer)
+        self.assertTrue(att)
+        binary = self.env['ir.binary']
+        self.assertTrue(binary.with_user(self.engineer)._find_record(res_id=att.id, field='raw').raw)
+        self.assertTrue(binary.with_user(self.supervisor)._find_record(res_model=evidence._name,
+            res_id=evidence.id, field='file').file)
+        for func in (att.generate_access_token, att.unlink, lambda: att.write({'public':True}),
+                     lambda: att.write({'raw':'ZmFrZQ=='}), lambda: evidence.write({'file':'ZmFrZQ=='}),
+                     lambda: evidence.unlink(), lambda: self.proof(doc, 'other'),
+                     lambda: self.env['ir.attachment'].create(dict(name='forged', res_model=evidence._name,
+                        res_id=evidence.id, res_field='file', public=True))):
+            with self.assertRaises(UserError):
+                func()
+        posted = self.post(doc)
+        stranger = new_test_user(self.env, login='smc_unassigned', groups=PREFIX+'group_engineer,stock.group_stock_user')
+        for user in (stranger, self.outsider):
+            with self.assertRaises(AccessError):
+                binary.with_user(user)._find_record(res_id=att.id, field='raw', access_token='fake')
+            with self.assertRaises(AccessError):
+                binary.with_user(user)._find_record(res_model=evidence._name, res_id=evidence.id, field='file')
+            for records in [doc, doc.line_ids, evidence, posted.picking_ids, posted.scrap_ids,
+                            posted.picking_ids.move_line_ids, self.env['gt.smc.audit'].search([('consumption_id','=',doc.id)])]:
+                with self.assertRaises(AccessError):
+                    records.with_user(user).check_access('read')
+            with self.assertRaises(AccessError):
+                doc.with_user(user).action_history()
+        with self.assertRaises(AccessError):
+            doc.with_user(self.admin).with_context(allowed_company_ids=[self.b.id]).read(['name'])
+        self.assertFalse(self.env['gt.smc.wastage.register'].with_user(stranger).search([('consumption_id','=',doc.id)]))
+        with self.assertRaises(AccessError):
+            doc.line_ids.read(['usage_cost'])
+        with self.assertRaises(AccessError):
+            doc.line_ids.export_data(['budget_rate_snapshot'])
+
+    def test_backend_contract(self):
+        from odoo.tests import Form
+        from lxml import etree
+        for user in (self.engineer, self.supervisor, self.manager, self.storekeeper, self.controller, self.admin):
+            model = self.doc.with_user(user)
+            for kind in ('list','form','search'):
+                arch = etree.fromstring(model.get_view(view_type=kind)['arch'])
+                self.assertEqual(arch.tag, kind)
+                if kind == 'form':
+                    self.assertEqual(bool(arch.xpath("//field[@name='usage_cost']")), user in (self.manager,self.controller,self.admin))
+                    self.assertEqual(bool(arch.xpath("//button[@name='action_review']")), user in (self.supervisor,self.manager,self.admin))
+                    self.assertEqual(bool(arch.xpath("//button[@name='action_post']")), user in (self.storekeeper,self.manager,self.admin))
+            self.assertTrue(model.fields_get()['plan_id']['required'])
+            self.assertIn('site_id', model.fields_get()['plan_id']['domain'])
+            line_fields = self.env['gt.smc.consumption.line'].with_user(user).fields_get()
+            self.assertIn('project_id', line_fields['task_id']['domain'])
+            if 'usage_cost' in line_fields:
+                self.assertEqual(line_fields['usage_cost']['currency_field'], 'currency_id')
+        self.assertEqual(self.env.ref(PREFIX+'menu_consumption').action.res_model, self.doc._name)
+        self.assertEqual(self.env.ref(PREFIX+'menu_wastage').action.res_model, 'gt.smc.wastage.register')
+        with Form(self.doc) as form:
+            form.site_id = self.site.with_user(self.engineer)
+            self.assertEqual(form.plan_id, self.baseline)
+            with form.line_ids.new() as line:
+                line.plan_line_id = self.baseline.line_ids.with_user(self.engineer)
+                self.assertEqual(line.product_id, self.product)
+                self.assertEqual(line.product_uom_id, self.unit)
+                line.installed_qty = 5
+        doc = form.record
+        doc.action_submit()
+        doc.with_user(self.supervisor).action_review()
+        self.post(doc)
+        self.assertEqual(doc.line_ids.with_user(self.controller).installed_cost, self.a.currency_id.round(5*2.35))
+
