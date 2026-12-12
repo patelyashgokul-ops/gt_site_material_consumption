@@ -95,7 +95,7 @@
               <h4>Shared inventory estimates</h4>
               <div class="alert alert-warning" role="status" invisible="not stock_coverage"><field name="stock_coverage"/></div>
               <button name="action_view" type="object" class="btn btn-light border p-3" context="{'smc_card':'stock'}">
-                Expected unused <field name="unused_value" invisible="basis != 'available'"/> · Signed residual <field name="residual_value" invisible="basis != 'available'"/> · Ambiguous rates <field name="ambiguous"/>
+                Expected unused <field name="unused_value"/> · Signed residual <field name="residual_value"/> · Ambiguous rates <field name="ambiguous"/>
               </button>
             </div>
             <p class="text-muted">Operational budget-rate usage analysis. These amounts are not actual accounting expenses or inventory valuation.</p>

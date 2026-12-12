@@ -3,7 +3,7 @@ Site Material Consumption
 Publisher: Golok Technology | Version: 20.0.1.0.0 | Odoo 20 Community
 Support: patelyash.gokul@gmail.com | Commercial price: USD 149 | License: OPL-1
 
-Phases 1–4 cover site configuration, immutable material planning, independent
+Phases 1–5 cover site configuration, immutable material planning, independent
 material issues, daily consumption, returns, reversals and stock reconciliation.
 Issuing stock is never actual consumption.
 Planning creates no stock moves, reservations, quant updates or accounting entries.
@@ -320,6 +320,80 @@ standard internal integration methods. Use supported picking workflows rather
 than fabricating moves or directly updating stock.quant.
 
 
+Management reporting
+--------------------
+Open Dashboard, choose one enabled company and optionally narrow the project,
+warehouse, assigned site, task, category and product. Managers can also use
+Analysis on a site. For cross-workflow figures the dashboard uses sites where
+you are assigned to operations or reconciliation. Administrators can see all
+sites in the selected company. A controller with general read access may need
+a site assignment to see its full reconciliation and correction history.
+
+Choose Current Position for lifetime consumption against the effective
+approved cumulative revision. Earlier postings and their reversals carry
+forward. The company calendar selects the plan. A revision does not reset
+usage. The workload cards always reflect current accessible documents. Open
+a card to see its source records. Only the original document can authorize
+an approval or stock movement. Activity dates come from Odoo activities.
+Waiting time is elapsed time since submission.
+
+For Period Activity, set both inclusive local dates and select Consumption
+History, Wastage Analysis, Material Issues, Material Returns or the combined
+statement. Movement completion determines inclusion. The optional observation
+filter groups consumption and related reversals by the original business day.
+Transfer dates still follow completion. The transfer list shows the latest
+included completion per document line. Demand and outstanding quantities
+describe the current position only. No monthly budget or historical live
+stock is inferred. Select Current Position and a reviewed reconciliation for
+an earlier frozen statement. Without a selection the latest reviewed snapshot
+per site is used. Sites without a review have no frozen figures.
+
+Select View Report to open a temporary, personal set of rows. Reopen the
+report after posting or changing a plan. Reset clears the filters. Use the
+native graph and pivot to count rows by site or stage, or select a single
+product before aggregating quantities. Compare monetary values only within
+one company and one report run. Export through the list Action menu if
+granted Odoo export rights. Include currency, unit, scope and cost basis
+columns. Treat unavailable amounts as unknown. Print PDF supports the site
+summary, comparison, waste, combined transfers, reconciliation and financial
+variance statements. Check the Odoo report engine and report URL if logos,
+fonts or page numbers fail to load.
+
+Interpreting results
+--------------------
+An issue puts material at the site. Approval authorizes work. Posting changes
+stock. Gross installed and gross waste less their respective posted reversals
+give net usage. Pending review is separate from approved unposted commitments.
+Projected usage adds commitments to net usage. Signed variance equals net usage
+less approved quantity. The tolerance breach is only the positive amount above
+the plan including its percentage allowance. A missing or removed plan line
+leaves usage visible with no applicable percentage. Below-plan usage may reflect
+unfinished work.
+
+Unused Material is shared across tasks. Clear the task filter first. Expected
+stock starts at the verified opening and includes subsequent issues less net
+usage and completed returns. On-hand includes reservations. Available stock
+excludes reservations and ineligible packages or ownership. The operational
+difference compares native on-hand with expected stock. A physical count is
+independent. Approved external explanations change the adjusted expectation
+and residual only. Investigate unresolved movements even if they offset.
+Missing opening evidence or a stale review requires a fresh investigation.
+
+Managers, controllers and administrators can review company-currency estimates.
+The current normalized budget rate prices both the plan and net usage. Their
+difference is usage variance. Waste is already included. Historical usage
+instead prices each posting and compensating reversal at its original approval
+rate. Approved zero rates remain valid. No current line means missing coverage.
+Different task rates make shared stock pricing ambiguous. Partial totals exclude
+unavailable amounts. Never use budget-rate analysis as an accounting expense,
+inventory valuation, realized saving or measure of profitability.
+
+If a site is absent, check enabled companies, project access and site team
+membership. If a figure appears stale, reopen the dashboard and regenerate
+the report. For blocked closure, check pending approvals, incomplete transfers,
+nonzero balances, reservations and the latest review before Check Closure.
+
+
 Testing and delivery
 --------------------
 Odoo-discovered tests live in tests/. Development runners, isolated database names,
@@ -335,5 +409,6 @@ permissions and currency contracts. Visual/CSS/responsive checks are unobserved.
 The phase report records exact results and pending criteria. Remove .test/ only
 in the final delivery phase after reporting final evidence. No release ZIP or
 Apps Store index.html is created in this phase.
+
 
 
