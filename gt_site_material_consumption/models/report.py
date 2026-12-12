@@ -433,8 +433,8 @@ class Wizard(models.TransientModel):
                 opening = self.env['gt.smc.opening'].browse(header['opening_id'])
                 missing = header['missing_baseline']
             stale = latest and (latest.stale if frozen else latest.fingerprint != header['fingerprint'])
-            for data in values:
-                product = self.env['product.product'].browse(data['product_id'])
+            products = self.env['product.product'].browse([r['product_id'] for r in values])
+            for product, data in zip(products, values, strict=True):
                 if not self._match(product):
                     continue
                 if kind == 'exceptions' and not (missing or data.get('unresolved_count') or data['residual_discrepancy_qty']
@@ -704,17 +704,34 @@ class Statement(models.AbstractModel):
             if key in QUANTITY or key == 'unresolved':
                 return str(value or 0)
             return value or '–'
-        lines = []
+        sites = {s.id: s for s in self.env['gt.smc.site'].browse({r['site_id'] for r in rows})}
+        products = {p.id: p for p in self.env['product.product'].browse({r['product_id'] for r in rows})}
+        tasks = {t.id: t for t in self.env['project.task'].browse({r['task_id'] for r in rows if r.get('task_id')})}
+        lines, subtotals = [], defaultdict(float)
+        measure = {'waste': 'waste', 'transfers': 'completed', 'comparison': 'consumed', 'summary': 'consumed'}.get(kind)
         for row in rows:
-            site = self.env['gt.smc.site'].browse(row['site_id'])
-            product = self.env['product.product'].browse(row['product_id'])
-            task = self.env['project.task'].browse(row.get('task_id'))
+            site = sites[row['site_id']]
+            product = products[row['product_id']]
+            task = tasks.get(row.get('task_id'))
+            if measure:
+                key = (product.id, row.get('status') or labels[measure]['string'])
+                subtotals[key] += row.get(measure, 0)
+            detail = task.name if task else ''
+            if kind == 'snapshot':
+                detail = '%s · %s' % (format_datetime(self.env, row['event_at']), row['stage'])
             lines.append((site.name, site.project_id.name, product.display_name, product.uom_id.name,
-                          task.name, [display(row, c) for c in cols]))
-        totals = [(labels[k]['string'], format_amount(self.env, sum(r.get(k, 0) for r in rows), currency))
-                  for k in cols if k in MONEY and k != 'rate']
+                          detail, [display(row, c) for c in cols]))
+        quantities = [(products[p].display_name, label, products[p].uom_id.round(value), products[p].uom_id.name)
+                      for (p, label), value in subtotals.items()] if len(subtotals) < len(rows) else []
+        totals = []
+        for key in cols:
+            if key in MONEY and key != 'rate':
+                basis = 'historical_basis' if key == 'historical_value' else 'basis'
+                covered = [r for r in rows if r.get(basis) == 'available']
+                amount = format_amount(self.env, sum(r.get(key, 0) for r in covered), currency) if covered else _('N/A')
+                totals.append((labels[key]['string'], amount))
         return dict(docs=wizard, doc_ids=wizard.ids, doc_model=wizard._name, company=wizard.company_id,
                     title=dict(wizard._fields['report_type']._description_selection(self.env))[kind],
-                    headings=[labels[c]['string'] for c in cols], lines=lines, totals=totals,
+                    headings=[labels[c]['string'] for c in cols], lines=lines, totals=totals, quantities=quantities,
                     warning=wizard._coverage(rows) if kind == 'finance' else False,
                     generated=format_datetime(self.env, fields.Datetime.now()))

@@ -37,7 +37,7 @@
             <thead style="display:table-header-group;background:#183049;color:white">
               <tr>
                 <th style="padding:8px;text-align:left">Site / Project</th>
-                <th style="padding:8px;text-align:left">Material / Unit / Task</th>
+                <th style="padding:8px;text-align:left">Material / Unit / <t t-if="docs.report_type == 'snapshot'">Review</t><t t-else="">Task</t></th>
                 <th style="padding:6px;text-align:right" t-foreach="headings" t-as="heading" t-out="heading"/>
               </tr>
             </thead>
@@ -50,13 +50,20 @@
             </tbody>
           </table>
           <p t-if="not lines">No authorized rows match this scope.</p>
+          <div t-if="quantities" style="margin-top:12px">
+            <strong>Material subtotals</strong>
+            <div t-foreach="quantities" t-as="subtotal">
+              <span t-out="subtotal[0]"/> · <span t-out="subtotal[1]"/>
+              <strong t-out="subtotal[2]"/> <span t-out="subtotal[3]"/>
+            </div>
+          </div>
           <t t-if="docs.report_type == 'finance'">
             <h4>Totals · <span t-out="company.currency_id.name"/></h4>
             <span t-foreach="totals" t-as="amount" style="margin-right:16px"><span t-out="amount[0]"/> <strong t-out="amount[1]"/></span>
             <p>Operational budget-rate usage analysis. These amounts are not actual accounting expenses or inventory valuation.</p>
           </t>
           <p t-if="docs.report_type == 'snapshot'">Frozen reviewed quantities. Check unresolved movements even when the residual is zero.</p>
-          <p t-if="docs.report_type == 'transfers'">Completed quantities only. The date is the latest completion within scope.</p>
+          <p t-if="docs.report_type == 'transfers'">Completed quantities only. Current rows show the latest completion. Period rows show each completion.</p>
           <p t-if="docs.report_type in ('summary','comparison')">Net quantities include posted reversals. A negative variance may reflect incomplete work.</p>
         </div>
       </div>
