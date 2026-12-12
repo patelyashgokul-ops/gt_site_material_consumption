@@ -419,3 +419,98 @@ class TestPhase4(test_consumption.ConsumptionCase):
         self.receive_site(self.product, 4)
         rec.action_generate()
         self.assertEqual((rec.line_ids.discrepancy_qty, rec.line_ids.unclassified_inbound_qty), (4, 4))
+
+    def test_backend_views(self):
+        from lxml import etree
+        for model in ('return', 'adjustment', 'reconciliation', 'opening', 'movement.review'):
+            self.assertEqual(self.env.ref(PREFIX + 'menu_' + model.replace('.', '_')).action.res_model,
+                             'gt.smc.' + model)
+            for user in (self.engineer, self.supervisor, self.storekeeper, self.controller, self.manager, self.admin):
+                obj = self.env['gt.smc.' + model].with_user(user)
+                for view in ('form', 'list', 'search'):
+                    arch = etree.fromstring(obj.get_view(view_type=view)['arch'])
+                    self.assertEqual(arch.tag, view)
+                    if view != 'form':
+                        continue
+                    if model == 'return':
+                        self.assertEqual(bool(arch.xpath("//button[@name='action_approve']")),
+                                         user in (self.supervisor, self.manager, self.admin))
+                        self.assertEqual(bool(arch.xpath("//button[@name='action_create_transfer']")),
+                                         user in (self.manager, self.admin, self.storekeeper))
+                    if model == 'reconciliation':
+                        self.assertEqual(bool(arch.xpath("//field[@name='estimated_discrepancy_value']")),
+                                         user in (self.controller, self.manager, self.admin))
+        meta = self.env['gt.smc.reconciliation.line'].with_user(self.controller).fields_get()
+        self.assertEqual(meta['estimated_discrepancy_value']['currency_field'], 'currency_id')
+        self.assertTrue(self.returns.fields_get()['return_reason']['required'])
+        self.assertIn('warehouse_id', self.site.fields_get()['return_location_id']['domain'])
+        with Form(self.returns) as form:
+            form.site_id = self.site.with_user(self.engineer)
+            form.return_reason = 'Work complete'
+            with form.line_ids.new() as line:
+                line.product_id = self.product.with_user(self.engineer)
+                self.assertEqual(line.product_uom_id, self.unit)
+                line.requested_qty = 5
+                line.return_reason = 'Unused'
+        doc = form.record
+        doc.action_submit()
+        review = doc.with_user(self.supervisor)
+        review.write({'line_ids': [fields.Command.update(doc.line_ids.id, dict(approved_qty=3))]})
+        review.action_approve()
+        self.assertEqual(doc.line_ids.approved_qty, 3)
+
+    def test_review_basis_and_legacy(self):
+        opening = self.openings.create(dict(site_id=self.site.id, evidence_ids=proof()))
+        opening.action_submit()
+        with self.assertRaises(AccessError):
+            opening.with_user(self.supervisor).action_approve()
+        original = self.issue.with_user(self.storekeeper).picking_ids
+        native = original.browse(original.action_return()['res_id'])
+        native.action_confirm()
+        native.action_assign()
+        self.complete(native, 4)
+        with self.assertRaises(UserError):
+            opening.with_user(self.manager).action_approve()
+        rec = self.reconcile()
+        self.assertEqual((rec.line_ids.gross_issued_qty, rec.line_ids.unclassified_outbound_qty,
+                          rec.line_ids.returned_qty, rec.line_ids.discrepancy_qty), (1200, 4, 0, -4))
+        review = self.env['gt.smc.movement.review'].search([('site_id', '=', self.site.id)])
+        self.assertEqual(review.movement_type, 'Legacy return')
+        with self.assertRaises(UserError):
+            review.with_user(self.engineer).write(dict(classification='receipt'))
+        with self.assertRaises(UserError):
+            rec.with_user(self.manager).action_reconcile()
+        with self.assertRaises(UserError):
+            self.approve_return(1197, original_issue_line_id=self.issue.line_ids.id,
+                                original_stock_move_id=original.move_ids.id)
+
+    def test_external_scrap_and_adjustment(self):
+        item = self.env['product.product'].create(dict(name='Unplanned', type='consu', is_storable=True))
+        self.receive_site(item, 8)
+        values = dict(product_id=item.id, uom_id=item.uom_id.id, location_id=self.site.location_id.id,
+                      location_dest_id=self.a.scrap_location_id.id)
+        scrap = self.env['stock.move'].create(dict(values, is_scrap=True, product_uom_qty=3,
+            move_line_ids=[C(dict(values, quantity=3))]))
+        scrap.action_scrap()
+        self.assertEqual(scrap.state, 'done')
+        quant = self.env['stock.quant'].search([('product_id', '=', item.id), ('location_id', '=', self.site.location_id.id)])
+        quant.with_context(inventory_mode=True).inventory_quantity = 6
+        quant.with_context(inventory_mode=True).action_apply_inventory()
+        rec = self.reconcile()
+        row = rec.line_ids.filtered(lambda x: x.product_id == item)
+        self.assertEqual(row.cost_basis, 'missing')
+        self.assertEqual((row.gross_wastage_qty, row.unclassified_inbound_qty, row.unclassified_outbound_qty,
+                          row.physical_on_hand_qty), (0, 9, 3, 6))
+        reviews = self.env['gt.smc.movement.review'].search([('site_id', '=', self.site.id)])
+        self.assertEqual(set(reviews.mapped('movement_type')), {'Inventory adjustment', 'Native scrap', 'External movement'})
+        rec.action_generate()
+        self.assertEqual(rec.unclassified_movement_count, 3)
+
+    def test_ambiguous_cost_basis(self):
+        rev = self.revision(self.baseline)
+        rev.write(dict(line_ids=[C(self.line_values(task_id=self.task.id, planned_qty=7, budget_unit_rate=47))]))
+        rev.action_submit()
+        rev.with_user(self.approver).action_approve()
+        self.remove(1)
+        row = self.reconcile().line_ids
+        self.assertEqual((row.discrepancy_qty, row.cost_basis), (-1, 'ambiguous'))
