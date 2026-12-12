@@ -3,10 +3,120 @@ Site Material Consumption
 Publisher: Golok Technology | Version: 20.0.1.0.0 | Odoo 20 Community
 Support: patelyash.gokul@gmail.com | Commercial price: USD 149 | License: OPL-1
 
-Phases 1–3 cover site configuration, immutable material planning, independent
-material issues, daily consumption, installed quantities, wastage and posting.
+Phases 1–4 cover site configuration, immutable material planning, independent
+material issues, daily consumption, returns, reversals and stock reconciliation.
 Issuing stock is never actual consumption.
 Planning creates no stock moves, reservations, quant updates or accounting entries.
+
+Phase 4 operations
+------------------
+On each site select an internal return operation and an authorized company
+warehouse destination. Use a direct route without push rules and enable existing
+lots for tracked material. Assign a Material Controller under Returns and
+Reconciliation. Only the assigned Project Manager can sign off the baseline,
+physical corrections, external explanations, site closure and reopening. A
+controller's general reporting access alone cannot authorize these operations.
+The administrator role alone does not supply a site assignment or Inventory rights.
+
+Opening Stock
+~~~~~~~~~~~~~
+Before adopting a site with stock, register a single current baseline. Attach
+evidence and submit as the assigned controller, supervisor or engineer. Review
+the captured product, package and tracking quantities. The independent site
+manager must approve an unchanged capture. Resolve discrepancies in actual goods
+through standard Inventory before capture. A rejected or stale capture can be
+cancelled and a new one submitted. This process creates no physical movement.
+A newly activated site that already holds stock needs a baseline. For legacy
+sites a zero basis requires the completed movement history to explain on-hand
+stock. Missing history needs investigation. No arbitrary backdating is offered.
+
+The cutoff is the exact set of completed boundary detail IDs with fingerprints
+of the signed movement basis. A transfer created before capture and finished
+after capture belongs to the next period. Corrections after capture can refer to
+older consumption. Their inbound quantities are included in the new period,
+while cumulative allowances always include the original history.
+
+Unused returns
+~~~~~~~~~~~~~~
+An assigned engineer, supervisor or manager requests material, quantities, units
+and reasons. Use the site-stock selector to allocate existing tracked units in
+inventory units. For approval reductions the earliest allocation rows are kept
+first. A supervisor or manager other than the requester and submitter may reduce
+the approval. Neither submission nor approval moves or reserves goods. The
+approved return competes for the same stock as authorized consumption. Own
+reservations count only once. Unpack goods first. Consignment is unsupported.
+
+An issue line is optional traceability. A specific source move can be selected
+by a requester with Inventory access. The native Odoo 20 picking and move return
+preparation methods supply the return relationships for that movement. Only one
+original picking is supported per document. Other returns use internal transfers.
+An assigned storekeeper or manager also holding Inventory User creates and
+validates the transfer. Edit quantities and retain the standard backorder for
+partial fulfillment. Complete it or have the manager close the remainder with a
+reason. Completed quantities cannot be cancelled. Returns never reduce usage.
+
+Corrections and Reversals
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+Request a correction as the assigned engineer, supervisor or controller. Select
+the posted consumption and its completed installation or scrap movement. Enter
+a positive quantity in inventory units. Each movement identifies one product and
+tracking bucket. Confirm actual recoverability and completion of any required
+quality checks. These are human attestations. The module does not certify quality.
+Document the reason and attach evidence. Physical reversal evidence remains
+mandatory for every posting even if the site's preference is disabled.
+
+An independent site manager approves. Only the assigned storekeeper or manager
+with Inventory User can post the physical correction. One atomic compensating
+picking returns material to the site from the original Inventory Loss location.
+A new consumption entry is required for subsequent use. No reversal of a reversal
+is available. The original scrap, installed movement, approval snapshots and
+plan revisions stay intact. Only completed posted reversals affect the original
+site, company, product and task allowance. A pending reversal reserves capacity
+against the original movement only.
+
+For an issue or return reference mistake, supply a corrected reference on an
+append-only document. The assigned controller can request an amendment to an
+approved explanation. The assigned manager posts nonphysical corrections. The
+last posted amendment determines the classification for subsequent reviews.
+Neither change writes to the original move or creates stock.
+
+Site Reconciliation
+~~~~~~~~~~~~~~~~~~~
+Generate or refresh as the assigned controller or manager. Review the movement
+period, signed differences and movement coverage in inventory units. Physical
+on-hand includes reservations. Available excludes reservations, third-party
+goods and packaged quantities. Enter an independent count only when observed.
+Its difference is the count less Odoo on-hand. Perform adjustments through
+standard Inventory. Discrepancies have no automatic consumption or accounting
+effect.
+
+Expected stock equals opening plus issues less net installation, net wastage
+and unused returns. Operational discrepancy equals on-hand less expected stock.
+Review each external movement, record the explanation and evidence and submit
+for independent manager approval. Refresh the snapshot. Residual discrepancy
+subtracts signed accepted explanations from the original discrepancy. Offsetting
+unexplained movements still prevent reconciliation. Budget estimates use the
+effective plan's unique normalized product rate and company currency. Missing
+or conflicting rates are flagged. An estimate does not establish an accounting loss.
+
+Only a manager can finalize the review. Closing with exceptions preserves the
+findings and cannot satisfy site closure. Check Closure creates one reminder for
+unresolved blockers. Resolve open operations, clear stock and reservations, and
+obtain a current fully reconciled snapshot. A native operation at a closed site
+raises an exception flag. Review it and give a reason to reopen the site.
+
+Inventory valuation
+~~~~~~~~~~~~~~~~~~~
+The isolated Community databases have stock_account uninstalled. Neither stock
+valuation nor accounting reversal was tested there. In the inspected optional
+stock_account extension, stock.move._action_done determines incoming and
+outgoing values. _get_value_from_returns can use the proportional value of a
+linked original outgoing move. Internal-to-internal transfers normally stay
+inside the valued boundary. Compensation from Inventory Loss can cross it.
+Account creation depends on the configured valuation method, product, location
+accounts and posting period. A physical correction cannot guarantee an exact
+reversal of all prior accounting effects. Review these settings and results with
+the organization's accounting team before using automated valuation.
 
 Phase 3 daily consumption
 -------------------------
@@ -68,7 +178,7 @@ stock by product and lot. The current allowance uses the company partner timezon
 or UTC, effective date and actual approval time, including superseded predecessors.
 Later manager-approved excess does not retroactively invalidate earlier approved
 commitments. Approval-time snapshots are separate from current comparisons.
-Remaining base allowance includes all posted and approved quantities, including
+Remaining base allowance includes net posted and approved quantities, including
 the current entry once it is approved. Draft and pending quantities do not
 reduce it. If another approval is released during manager review, the manager
 still completes that review against the updated projection. Storekeepers without
@@ -80,8 +190,7 @@ Inventory Loss destinations remove internal stock. When stock_account is present
 its native _action_done determines valuation, and _should_create_account_move
 also checks real-time valuation, applicable location accounts and nonzero quantity.
 Verify location accounts for the company's intended treatment. The addon creates
-no custom journal entries or valuation calculations. No reversal, returns,
-corrections or complete reconciliation are provided at this stage.
+no custom journal entries or valuation calculations.
 
 Phase 2 material issues
 -----------------------
@@ -173,7 +282,7 @@ approval/submission metadata starts empty and state is explicitly Draft.
 Only one open plan per site is permitted (stronger than one per predecessor).
 Cancelled revisions retain their numbers; subsequent revisions get max+1.
 Draft initial plans may be deleted only before any workflow/audit history exists.
-Close sites only after resolving open plans and clearing physical/reserved stock.
+See the Phase 4 site closure checklist above.
 
 Baseline selection and future contracts
 --------------------------------------
@@ -209,8 +318,6 @@ merge_into=False, create_proc=True) and _action_done(cancel_backorder=False) are
 standard internal integration methods. Use supported picking workflows rather
 than fabricating moves or directly updating stock.quant.
 
-Phase 4 must compensate completed movements without editing them. Extend closure
-checks for returns, corrections, reversals and reconciliation discrepancies.
 
 Testing and delivery
 --------------------

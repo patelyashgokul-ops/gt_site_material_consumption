@@ -241,6 +241,7 @@ class ConsumptionLine(models.Model):
                 [link], ['quantity_product_uom:sum']):
             source = detail.original_consumption_line_id
             totals[source._key()][detail.adjustment_id.adjustment_type + '_reversal'] += qty
+            totals[source._key()]['reversed', source.id] += qty
         return totals
 
     def _net(self, amounts):
@@ -255,6 +256,8 @@ class ConsumptionLine(models.Model):
         for line in self:
             site, unit, qty = line.site_id, line.product_id.uom_id, line.normalized_total_qty
             amounts = usage[line._key()]
+            if line.consumption_id.state == 'posted':
+                qty -= amounts['reversed', line.id]
             posted = line._net(amounts) - (qty if line.consumption_id.state == 'posted' else 0)
             other = amounts['approved'] - (qty if line.consumption_id.state == 'approved' else 0)
             planned = effective.get(site.id, {}).get((line.product_id.id, line.task_id.id), 0)

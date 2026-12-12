@@ -192,6 +192,7 @@ class TestPhase4(test_consumption.ConsumptionCase):
         self.assertEqual((row.gross_installed_qty, row.installed_reversal_qty, row.net_installed_qty), (100, 20, 80))
         self.assertEqual((row.gross_wastage_qty, row.wastage_reversal_qty, row.net_wastage_qty), (30, 5, 25))
         self.assertEqual((row.net_consumption_qty, row.discrepancy_qty), (105, 0))
+        self.assertEqual((source.line_ids.live_posted, source.line_ids.live_projected), (0, 105))
         self.authorize(self.correction(source, 50)).action_post()
         with self.assertRaises(UserError):
             self.authorize(self.correction(source, 40))

@@ -393,6 +393,20 @@ class Decision(models.TransientModel):
         'reject', 'cancel', 'close_partial', 'close_exceptions', 'reopen')], required=True)
     reason = fields.Text(required=True)
 
+    @api.constrains('return_id', 'adjustment_id', 'opening_id', 'reconciliation_id', 'site_id', 'review_id', 'mode')
+    def _check_target(self):
+        modes = {'return_id': ('reject', 'cancel', 'close_partial'), 'opening_id': ('reject', 'cancel'),
+                 'adjustment_id': ('reject', 'cancel'), 'site_id': ('reopen',), 'review_id': ('reject',),
+                 'reconciliation_id': ('cancel', 'close_exceptions')}
+        for wizard in self:
+            keys = [key for key in modes if wizard[key]]
+            if len(keys) != 1 or wizard.mode not in modes[keys[0]]:
+                raise UserError(_('Choose one valid decision and document.'))
+            target = wizard[keys[0]]
+            target.check_access('read')
+            if target.company_id not in self.env.companies:
+                raise AccessError(_('Enable the document company.'))
+
     def action_confirm(self):
         self.ensure_one()
         self.check_access('read')
