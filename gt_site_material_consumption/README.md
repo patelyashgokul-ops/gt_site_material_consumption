@@ -3,10 +3,78 @@ Site Material Consumption
 Publisher: Golok Technology | Version: 20.0.1.0.0 | Odoo 20 Community
 Support: patelyash.gokul@gmail.com | Commercial price: USD 149 | License: OPL-1
 
-Phases 1 and 2 provide site configuration, material planning, approval history,
-controlled immutable revisions and independently approved native material issues.
+Phases 1–3 cover site configuration, immutable material planning, independent
+material issues, daily consumption, installed quantities, wastage and posting.
 Issuing stock is never actual consumption.
 Planning creates no stock moves, reservations, quant updates or accounting entries.
+
+Phase 3 daily consumption
+-------------------------
+A Site Material Administrator selects an active internal operation with existing
+lots enabled in the site warehouse. Use the company scrap location for wastage.
+For installation, explicitly choose a different, company-specific Inventory Loss
+location. Leave these fields empty on legacy sites until configured. Configuration
+freezes at first submission. The Wastage Reasons list can add eight standard
+codes to the current company. OTHER requires notes. Archive used codes.
+
+Assigned engineers, supervisors or the site manager record observed usage on an
+active site against the currently effective revision. Select each plan line or
+explain an absent product/task when site policy allows unplanned usage. Use the
+line form for installed and wasted quantities, reason and lot allocations. Choose
+existing site stock by lot or serial in entry units. Unpack packaged quantities
+first. Third-party stock is excluded. Site Stock shows physical, reserved, free
+and eligible unpackaged quantities separately.
+
+Attach document-level wastage evidence and excess justification as applicable.
+Evidence is append-only from upload, including after return to draft. To replace
+an erroneous upload, append the corrected file with an explanation before approval.
+The native binary field stores private ir.attachment files tied to the evidence
+model. Use this evidence tab for operational proof. Chatter files do not qualify.
+
+Submission, review and manager approval recheck stock net of reservations and
+other authorized commitments. Neither submission nor approval reserves stock.
+An independent assigned supervisor or manager reviews. Amounts above the base
+require evidence by default even within tolerance. Exceeding the tolerance or
+using unplanned material requires justification and the assigned manager, who
+must be independent of the requester, submitter and reviewer. Use a supervisor
+for the first review when the manager will be needed. Reject and reset to correct
+a submitted record. Only the assigned manager can release an approved commitment
+with a reason and return it to draft. Select the new revision and its lines when
+the baseline has changed. The observation date never selects the authorization.
+
+Only an assigned storekeeper or site manager with Inventory user rights posts.
+Posting is atomic. Installed allocations use one internal picking with separate
+moves, replace automatic reservations with strict product/location/lot reservations,
+then call button_validate. This Odoo 20 build implements scrap on stock.move,
+with is_scrap, action_scrap and _action_scrap. There is no stock.scrap model or
+scrap_location flag. res.company.scrap_location_id chooses the first active
+company Inventory Loss location by ID. Each wastage bucket uses one native scrap
+move. The Wastage Register reads only completed scraps of posted consumption.
+Any intermediate action, quantity mismatch, wrong bucket or failed validation
+rolls back the savepoint. Posting time is current. Copies of protected stock
+operations are blocked. Copy the consumption as a new draft instead.
+
+The site row version serializes approvals, reauthorization, cancellation,
+revision changes and posting. Exact eligible quants are locked in ID order.
+Competing native withdrawals and reservations at configured sources lock the
+same product rows before the standard quant update can skip them. Standard Odoo
+transaction retries handle serialization conflicts. Gross issue and consumption
+totals use completed move quantity_product_uom. The line _usage and _net hooks
+separate gross installed, gross wasted, commitments and pending demand by site,
+product and task. Site IDs uniquely identify company. _balances supplies eligible
+stock by product and lot. The current allowance uses the company partner timezone
+or UTC, effective date and actual approval time, including superseded predecessors.
+Later manager-approved excess does not retroactively invalidate earlier approved
+commitments. Approval-time snapshots are separate from current comparisons.
+
+Budget usage uses normalized approved rates and company rounding. Missing rates
+are flagged as unavailable. These figures are operational controls only.
+Inventory Loss destinations remove internal stock. When stock_account is present
+its native _action_done determines valuation, and _should_create_account_move
+also checks real-time valuation, applicable location accounts and nonzero quantity.
+Verify location accounts for the company's intended treatment. The addon creates
+no custom journal entries or valuation calculations. No reversal, returns,
+corrections or complete reconciliation are provided at this stage.
 
 Phase 2 material issues
 -----------------------
@@ -109,9 +177,8 @@ Include historical superseded revisions when selecting a historical baseline.
 A superseded predecessor remains applicable until its successor's effective date
 and approval instant. Approvals cannot backdate an effective date; future-dated
 approvals require downstream selection to fall back to the predecessor until then.
-Every approved consumption transaction in later phases MUST persist plan_id and
-line_id; never dynamically replace historical baseline references. Lock the site
-when choosing the baseline and approving/posting the transaction.
+Approved consumption keeps the original plan and line references. Historical
+posted movements and their approval snapshots remain immutable.
 
 Extension hooks: gt.smc.site._ensure_operational(), _check_closure(), plan
 _validate_plan(), line _validate_lines(), and private audit _log(). All business
@@ -135,13 +202,8 @@ merge_into=False, create_proc=True) and _action_done(cancel_backorder=False) are
 standard internal integration methods. Use supported picking workflows rather
 than fabricating moves or directly updating stock.quant.
 
-Future destination configuration: company-specific dedicated internal site
-location; separately configured non-inventory consumption location; separate
-approved wastage destination. Validate valuation behavior against the actual
-installed stock/accounting integration before implementing posting. Budget-rate
-usage variance is operational analysis and does not replace inventory valuation
-or accounting. Extend closure validation for pending transfers/consumption,
-returns, corrections, reversals and reconciliation discrepancies.
+Phase 4 must compensate completed movements without editing them. Extend closure
+checks for returns, corrections, reversals and reconciliation discrepancies.
 
 Testing and delivery
 --------------------
@@ -149,6 +211,9 @@ Odoo-discovered tests live in tests/. Development runners, isolated database nam
 logs and evidence live in .test/. Run with the project virtualenv:
     python .test/run.py install
     python .test/run.py update
+Phase 3 coverage is mapped in tests/PHASE3_TRACEABILITY.md. The HTTP test uses
+Odoo HttpCase requests only. Run tests/consumption_concurrency_checks.py through
+Odoo shell on an isolated installed database. It commits disposable fixtures.
 Runners create or use only their named gt_smc_p1_* database; no customer database.
 UI verification is backend view architecture, metadata, domains, onchange,
 permissions and currency contracts. Visual/CSS/responsive checks are unobserved.
