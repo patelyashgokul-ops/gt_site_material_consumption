@@ -5,8 +5,7 @@
     'version': '20.0.1.0.0',
     'author': 'Golok Technology',
     'maintainer': 'Golok Technology',
-    'website': 'mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo&body=Application%3A%20Site%20Material%20Consumption',
-    'live_test_url': 'mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo&body=Application%3A%20Site%20Material%20Consumption',
+    'live_test_url': 'mailto:patelyash.gokul@gmail.com?subject=Schedule%20Demo%20-%20Site%20Material%20Consumption',
     'support': 'patelyash.gokul@gmail.com',
     'category': 'Supply Chain/Inventory',
     'license': 'OPL-1',
@@ -19,6 +18,7 @@
     'application': True,
     'installable': True,
 }
+
 
 
 
