@@ -2,6 +2,8 @@
 from odoo import fields
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import tagged
+from psycopg2 import IntegrityError
+from unittest.mock import patch
 from .common import SmcCase
 
 
@@ -252,3 +254,152 @@ class TestMaterialIssue(SmcCase):
                 self.assertTrue(result['arch'])
         self.assertFalse(self.env['gt.smc.issue'].with_user(self.outsider).has_access('read'))
         self.assertFalse(self.env['gt.smc.site.stock'].with_user(self.engineer).has_access('create'))
+
+    def test_invalid_line_contracts(self):
+        plan = self.approved()
+        original = {'plan_line_id': plan.line_ids.id, 'product_id': self.product.id,
+                    'product_uom_id': self.unit.id, 'requested_qty': 10}
+        for change in ({'requested_qty': 0}, {'requested_qty': -1}, {'requested_qty': float('nan')},
+                       {'requested_qty': float('inf')}, {'requested_qty': 0.000001},
+                       {'approved_qty': 11}, {'approved_qty': 0},
+                       {'product_uom_id': self.incompatible.id}, {'product_id': self.service.id},
+                       {'task_id': self.task_b.id}, {'plan_line_id': False},
+                       {'is_unplanned': True, 'plan_line_id': False, 'unplanned_reason': 'Disabled'}):
+            with self.subTest(change=change), self.assertRaises((UserError, ValidationError, AccessError)), self.env.cr.savepoint():
+                self.env['gt.smc.issue'].with_user(self.engineer).create({'site_id': self.site.id,
+                    'company_id': self.a.id, 'plan_id': plan.id,
+                    'line_ids': [fields.Command.create(dict(original, **change))]})
+        with self.assertRaises((IntegrityError, ValidationError)), self.env.cr.savepoint():
+            self.env['gt.smc.issue'].with_user(self.engineer).create({'site_id': self.site.id,
+                'company_id': self.a.id, 'plan_id': plan.id,
+                'line_ids': [fields.Command.create(original), fields.Command.create(original)]})
+
+    def test_empty_self_approval_and_rejection(self):
+        plan = self.approved()
+        issue = self.env['gt.smc.issue'].with_user(self.manager).create({'site_id': self.site.id,
+            'company_id': self.a.id, 'plan_id': plan.id})
+        with self.assertRaises(UserError):
+            issue.action_submit()
+        self.env['gt.smc.issue.line'].with_user(self.manager).create({'issue_id': issue.id,
+            'plan_line_id': plan.line_ids.id, 'product_id': self.product.id,
+            'product_uom_id': self.unit.id, 'requested_qty': 1})
+        issue.action_submit()
+        with self.assertRaises(UserError):
+            issue.action_approve()
+        with self.assertRaises(UserError):
+            issue.with_user(self.approver).action_reject(' ')
+        issue.with_user(self.approver).action_reject('Correct quantities')
+        self.assertEqual(issue.rejected_by, self.approver)
+        issue.action_reset_draft()
+        self.assertEqual(issue.state, 'draft')
+
+    def test_multiple_backorders_and_audit(self):
+        self.receive(100)
+        issue = self.authorized(500)
+        first = self.transfer(issue)
+        self.complete(first)
+        self.receive(200)
+        second = first.backorder_ids
+        second.action_assign()
+        self.complete(second)
+        third = second.backorder_ids
+        self.assertEqual(issue.line_ids.issued_qty, 300)
+        self.assertEqual(issue.line_ids.remaining_qty, 200)
+        self.receive(200)
+        third.action_assign()
+        self.complete(third)
+        self.assertEqual(issue.line_ids.issued_qty, 500)
+        self.assertEqual(len(issue.sudo().picking_ids), 3)
+        audit = self.env['gt.smc.audit'].search([('issue_id', '=', issue.id)])
+        self.assertEqual(len(audit.filtered(lambda a: a.event_type == 'backorder_created')), 2)
+        self.assertEqual(len(audit.filtered(lambda a: a.event_type == 'transfer_completed')), 1)
+        self.assertFalse(issue.sudo().activity_ids)
+
+    def test_cancel_backorder_wizard(self):
+        self.receive(300)
+        issue = self.authorized(500)
+        picking = self.transfer(issue)
+        picking.move_ids.picked = True
+        result = picking.button_validate()
+        self.env['stock.backorder.confirmation'].with_user(self.storekeeper).with_context(result['context']).create({}).process_cancel_backorder()
+        self.assertEqual(issue.state, 'partially_issued')
+        self.assertEqual(issue.line_ids.issued_qty, 300)
+        self.assertEqual(issue.line_ids.cancelled_qty, 200)
+        self.assertEqual(issue.line_ids.remaining_qty, 0)
+
+    def test_transfer_creation_atomicity(self):
+        issue = self.authorized()
+        before = self.env['gt.smc.audit'].search_count([('issue_id', '=', issue.id)])
+        def failed(record, *args, **kwargs):
+            raise UserError('Injected reservation failure')
+        with patch.object(type(self.env['stock.picking']), 'action_assign', failed):
+            with self.assertRaises(UserError):
+                self.transfer(issue)
+        self.assertEqual(issue.state, 'approved')
+        self.assertFalse(issue.sudo().picking_ids)
+        self.assertEqual(self.env['gt.smc.audit'].search_count([('issue_id', '=', issue.id)]), before)
+
+    def test_pending_closure_and_unfulfilled_cancellation(self):
+        issue = self.authorized()
+        with self.assertRaises(UserError):
+            self.site.action_close()
+        with self.assertRaises(AccessError):
+            issue.action_create_transfer()
+        picking = self.transfer(issue)
+        issue.with_user(self.approver).action_cancel('Material no longer required')
+        self.assertEqual(picking.state, 'cancel')
+        self.assertEqual(issue.state, 'cancelled')
+        self.assertEqual(issue.line_ids.cancelled_qty, 500)
+
+    def test_cross_company_and_other_site_visibility(self):
+        issue = self.authorized()
+        other = self.new_site()
+        other.action_activate()
+        with self.assertRaises(AccessError):
+            issue.with_user(self.outsider).read(['name'])
+        self.receive(5)
+        self.complete(self.transfer(issue), 5)
+        self.assertFalse(self.env['gt.smc.site.stock'].with_user(self.engineer).search([('site_id', '=', other.id)]))
+        with self.assertRaises((AccessError, UserError, ValidationError)), self.env.cr.savepoint():
+            self.env['gt.smc.issue'].with_user(self.engineer).create({'site_id': self.site.id,
+                'company_id': self.b.id, 'plan_id': issue.plan_id.id})
+        with self.assertRaises(UserError):
+            issue.with_user(self.storekeeper).picking_ids.move_ids.write({'company_id': self.b.id})
+
+    def test_future_plan_and_missing_plan(self):
+        from datetime import timedelta
+        plan = self.plan(effective_date=fields.Date.context_today(self.site) + timedelta(days=1))
+        plan.action_submit()
+        plan.with_user(self.approver).action_approve()
+        issue = self.env['gt.smc.issue'].with_user(self.engineer).create({'site_id': self.site.id,
+            'company_id': self.a.id, 'plan_id': plan.id,
+            'line_ids': [fields.Command.create({'plan_line_id': plan.line_ids.id, 'product_id': self.product.id,
+                'product_uom_id': self.unit.id, 'requested_qty': 10})]})
+        with self.assertRaises(UserError):
+            issue.action_submit()
+
+    def test_invalid_inventory_details(self):
+        self.receive(10)
+        issue = self.authorized(10)
+        picking = self.transfer(issue)
+        ml = picking.move_line_ids
+        for vals in ({'location_id': self.site.location_id.id}, {'location_dest_id': self.warehouse.lot_stock_id.id},
+                     {'product_id': self.service.id}):
+            with self.assertRaises((UserError, ValidationError)), self.env.cr.savepoint():
+                ml.write(vals)
+        with self.assertRaises(UserError):
+            self.env['stock.move'].with_user(self.storekeeper).create({'picking_id': picking.id,
+                'product_id': self.product.id, 'uom_id': self.unit.id, 'product_uom_qty': 1,
+                'location_id': picking.location_id.id, 'location_dest_id': picking.location_dest_id.id})
+
+    def test_history_survives_new_plan(self):
+        issue = self.authorized(10)
+        original = issue.plan_id
+        revision = self.revision(original.with_user(self.manager))
+        revision.line_ids.write({'planned_qty': 15})
+        revision.action_submit()
+        revision.with_user(self.approver).action_approve()
+        self.receive(10)
+        self.complete(self.transfer(issue))
+        self.assertEqual(issue.plan_id, original)
+        self.assertEqual(issue.line_ids.planned_qty_snapshot, 2)

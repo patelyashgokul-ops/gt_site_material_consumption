@@ -49,7 +49,7 @@ class ProductTemplate(models.Model):
     _inherit = 'product.template'
 
     def write(self, vals):
-        if {'uom_id', 'company_id', 'type', 'is_storable'} & vals.keys():
+        if {'uom_id', 'company_id', 'type', 'is_storable', 'tracking'} & vals.keys():
             if (self.env['gt.smc.plan.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)])
                     or self.env['gt.smc.issue.line'].sudo().search_count([('product_id.product_tmpl_id', 'in', self.ids)])):
                 raise UserError(_('Products used in material plans cannot change inventory identity.'))

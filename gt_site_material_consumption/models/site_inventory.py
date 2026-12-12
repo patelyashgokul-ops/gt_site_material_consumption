@@ -1,6 +1,6 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from .common import lock_sites
+from .common import lock_sites, lock_locations
 
 
 class SiteInventory(models.Model):
@@ -28,6 +28,14 @@ class SiteInventory(models.Model):
         self.filtered(lambda s: s.issue_picking_type_id and s.source_location_id)._validate_issue_configuration()
 
     def _validate_configuration(self):
+        # Binding a new site and selecting a source both advance shared
+        # ancestor row versions. Under REPEATABLE READ a racing transaction
+        # must retry instead of accepting an obsolete hierarchy snapshot.
+        paths = self.mapped('location_id') | self.mapped('source_location_id')
+        ancestors = set()
+        for loc in paths:
+            ancestors.update(int(part) for part in (loc.parent_path or '').split('/') if part)
+        lock_locations(self.env['stock.location'].sudo().browse(sorted(ancestors)))
         result = super()._validate_configuration()
         all_sources = self.sudo().with_context(active_test=False).search([('source_location_id', '!=', False)])
         for source_site in all_sources:
