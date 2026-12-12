@@ -92,7 +92,10 @@ class TestPhase4(test_consumption.ConsumptionCase):
         self.assertEqual((row.net_consumption_qty, row.returned_qty, row.expected_balance_qty), (900, 100, 200))
 
     def test_B_partial(self):
-        doc = self.approve_return(500)
+        kg = self.env.ref('uom.product_uom_kgm')
+        steel = self.env['product.product'].create(dict(name='Steel', type='consu', is_storable=True, uom_id=kg.id))
+        self.receive_site(steel, 500)
+        doc = self.approve_return(500, product_id=steel.id, product_uom_id=kg.id)
         doc.action_create_transfer()
         p = doc.picking_ids
         p.write({'move_ids': [fields.Command.update(p.move_ids.id, {'quantity': 300})]})
@@ -370,8 +373,9 @@ class TestPhase4(test_consumption.ConsumptionCase):
             if tracking == 'serial':
                 with self.assertRaises(UserError):
                     self.request(1, product_id=product.id, allocation_ids=[C(dict(site_stock_id=stock.id, quantity=1))])
-            use = self.entry(plan_id=plan.id, line_ids=[C(dict(installed_qty=1, product_id=product.id, product_uom_id=product.uom_id.id,
-                plan_line_id=line.id, allocation_ids=[C(dict(lot_id=lots[1].id, quantity=1))]))])
+            use = self.doc.create(dict(site_id=self.site.id, plan_id=plan.id, line_ids=[C(dict(
+                installed_qty=1, product_id=product.id, product_uom_id=product.uom_id.id,
+                plan_line_id=line.id, allocation_ids=[C(dict(lot_id=lots[1].id, quantity=1))]))]))
             use.action_submit()
             use.with_user(self.supervisor).action_review()
             posted = self.post(use)
