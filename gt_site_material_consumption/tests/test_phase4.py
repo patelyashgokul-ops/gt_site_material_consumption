@@ -375,7 +375,8 @@ class TestPhase4(test_consumption.ConsumptionCase):
             self.baseline = plan
 
     def test_access(self):
-        stranger = new_test_user(self.env, login='smc_no_assignment', groups=PREFIX+'group_engineer,stock.group_stock_user')
+        stranger = new_test_user(self.env, login='smc_no_assignment',
+                                 groups=PREFIX+'group_engineer,stock.group_stock_user,base.group_allow_export')
         doc = self.request()
         doc.write(dict(evidence_ids=proof()))
         doc.action_submit()

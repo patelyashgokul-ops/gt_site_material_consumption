@@ -81,6 +81,17 @@ class MaterialReturn(models.Model):
             reason_required(doc.return_reason)
             doc.line_ids._validate()
 
+    def write(self, vals):
+        if len(self) == 1 and self.state == 'submitted' and set(vals) == {'line_ids'}:
+            with self.env.cr.savepoint():
+                self._check(('submitted',), self._approvers, True)
+                for command in vals['line_ids']:
+                    if (command[0] != fields.Command.UPDATE or command[1] not in self.line_ids.ids
+                            or set(command[2]) != {'approved_qty'}):
+                        raise UserError(_('Only reduce approved quantities during review.'))
+                return self._save(**vals)
+        return super().write(vals)
+
     def _verify(self, stock=True):
         self._validate_draft()
         self._proof(self.site_id.require_return_evidence)
@@ -88,6 +99,8 @@ class MaterialReturn(models.Model):
             raise UserError(_('Specify the materials to return.'))
         demand = defaultdict(float)
         for line in self.line_ids:
+            if line.product_id.tracking and not self.site_id.return_picking_type_id.use_existing_lots:
+                raise UserError(_('Use an internal operation supporting existing lots and serial numbers.'))
             line._validate_original()
             for lot, qty in line._approved().items():
                 if self.state not in OPEN:

@@ -207,9 +207,11 @@ class Control(models.AbstractModel):
         roles = self._approvers
         if self.state == 'submitted':
             users = (users | site.supervisor_ids) - self.requested_by - self.submitted_by
-        elif self.state == 'review':
+        elif self.state in ('review', 'draft'):
             users |= site.reconciliation_manager_id
             roles = REVIEW
+        elif self._key == 'adjustment_id' and self.adjustment_type not in ('installed', 'wastage'):
+            roles = MANAGER
         else:
             roles = OPERATORS
             users = (users | site.storekeeper_ids).filtered(lambda u: u.has_group('stock.group_stock_user'))
@@ -219,14 +221,17 @@ class Control(models.AbstractModel):
 
     def _notify_get_recipients(self, message, **kwargs):
         recipients = super()._notify_get_recipients(message, **kwargs)
-        return [r for r in recipients if r.get('uid') and self.with_user(r['uid']).with_context(
-            allowed_company_ids=self.company_id.ids).has_access('read')
-            and self.company_id in self.env['res.users'].sudo().browse(r['uid']).company_ids]
+        return [r for r in recipients if r.get('uid')
+                and self.company_id in self.env['res.users'].sudo().browse(r['uid']).company_ids
+                and self.with_user(r['uid']).with_context(allowed_company_ids=self.company_id.ids).has_access('read')]
 
     def _proof(self, mandatory=True):
         if mandatory and not self.evidence_ids:
             raise UserError(_('Attach supporting evidence before continuing.'))
         self.evidence_ids._verify_files()
+
+    def _prepare_submission(self):
+        raise UserError(_('Use the reconciliation review actions.'))
 
     def action_submit(self):
         self.ensure_one()
