@@ -566,6 +566,44 @@ class TestConsumption(SmcCase):
         doc.with_user(self.supervisor).action_review()
         self.assertEqual(doc.state, 'approved')
 
+    def test_manager_review_after_other_commitment_released(self):
+        older = self.review(1000)
+        doc = self.review(80, extra=True)
+        self.assertEqual(doc.state, 'pending_manager')
+        older.with_user(self.manager).action_cancel('Scope reduced')
+        doc.with_user(self.manager).action_approve_excess()
+        self.assertEqual(doc.line_ids.projected_cumulative_qty, 80)
+        self.assertFalse(doc.has_excess_consumption)
+        self.post(doc)
+        self.assertEqual(self.physical(), 1120)
+
+    def test_remaining_base_includes_active_document(self):
+        doc = self.review(300, 20)
+        self.assertEqual(doc.line_ids.remaining_allowance, 680)
+        self.post(doc)
+        self.assertEqual(doc.line_ids.remaining_allowance, 680)
+        self.assertEqual(self.entry(100).line_ids.remaining_allowance, 680)
+
+    def test_closed_site_rejected_document_stays_rejected(self):
+        doc = self.entry(1)
+        doc.action_submit()
+        doc.with_user(self.supervisor).action_reject('Incorrect observation')
+        self.remove(1200)
+        self.site.action_close()
+        with self.assertRaises(UserError):
+            doc.action_reset_draft()
+        self.assertEqual(doc.state, 'rejected')
+
+    def test_storekeeper_cannot_read_pending_totals(self):
+        doc = self.review(10)
+        pending = self.entry(5)
+        pending.action_submit()
+        self.assertEqual(doc.line_ids.pending_qty, 5)
+        with self.assertRaises(AccessError):
+            pending.with_user(self.storekeeper).read(['name'])
+        with self.assertRaises(AccessError):
+            doc.line_ids.with_user(self.storekeeper).read(['pending_qty'])
+
     def test_backend_contract(self):
         from odoo.tests import Form
         from lxml import etree
