@@ -113,11 +113,11 @@
           </div>
           <h3 class="mt-4">Explore trends</h3>
           <div class="d-flex gap-2 flex-wrap mb-3">
-            <button type="object" name="action_view" string="Workload by stage" icon="fa-bar-chart" context="{'smc_card':'desk','smc_chart':True}"/>
-            <button type="object" name="action_view" string="Usage events by month" icon="fa-line-chart" context="{'smc_card':'history','smc_chart':True}"/>
-            <button type="object" name="action_view" string="Returns by month" icon="fa-exchange" invisible="mode != 'period' or task_id" context="{'smc_card':'return','smc_chart':True}"/>
-            <button type="object" name="action_view" string="Exceptions by site" icon="fa-bar-chart" invisible="mode != 'current' or task_id" context="{'smc_card':'exceptions','smc_chart':True}"/>
-            <button type="object" name="action_view" string="Variance by project" icon="fa-bar-chart" invisible="mode != 'current'" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller,gt_site_material_consumption.group_admin" context="{'smc_card':'finance','smc_chart':True}"/>
+            <button type="object" name="action_view" string="Workload by stage" context="{'smc_card':'desk','smc_chart':True}"/>
+            <button type="object" name="action_view" string="Usage events by month" context="{'smc_card':'history','smc_chart':True}"/>
+            <button type="object" name="action_view" string="Returns by month" invisible="mode != 'period' or task_id" context="{'smc_card':'return','smc_chart':True}"/>
+            <button type="object" name="action_view" string="Exceptions by site" invisible="mode != 'current' or task_id" context="{'smc_card':'exceptions','smc_chart':True}"/>
+            <button type="object" name="action_view" string="Variance by project" invisible="mode != 'current'" groups="gt_site_material_consumption.group_manager,gt_site_material_consumption.group_controller,gt_site_material_consumption.group_admin" context="{'smc_card':'finance','smc_chart':True}"/>
           </div>
           <p>Shared inventory is available without a task filter. Filter to one product before aggregating quantities.</p>
         </sheet>
