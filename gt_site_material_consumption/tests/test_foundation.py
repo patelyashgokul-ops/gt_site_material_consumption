@@ -417,20 +417,18 @@ class TestFoundation(SmcCase):
         self.assertEqual(revision.state,'draft')
         self.assertTrue(revision.line_ids)
     def test_chatter_attachment_assignment_isolation(self):
-        import base64
         private=self.new_site(manager_id=self.admin.id,supervisor_ids=[],engineer_ids=[],storekeeper_ids=[])
         message=private.message_post(body='Private site verification note',subtype_xmlid='mail.mt_note')
-        attachment=self.env['ir.attachment'].create({'name':'site-verification.txt','datas':base64.b64encode(b'Private site fixture'),'res_model':private._name,'res_id':private.id})
+        attachment=self.env['ir.attachment'].create({'name':'site-verification.txt','raw':b'Private site fixture','res_model':private._name,'res_id':private.id})
         self.denied(lambda:message.with_user(self.engineer).read(['body']),AccessError)
-        self.denied(lambda:attachment.with_user(self.engineer).read(['datas']),AccessError)
-        self.assertTrue(attachment.with_user(self.admin).datas)
-        public_attachment=self.env['ir.attachment'].create({'name':'assigned-site.txt','datas':base64.b64encode(b'Assigned site fixture'),'res_model':self.site._name,'res_id':self.site.id})
-        self.assertTrue(public_attachment.with_user(self.engineer).datas)
+        self.denied(lambda:attachment.with_user(self.engineer).read(['raw']),AccessError)
+        self.assertTrue(attachment.with_user(self.admin).raw)
+        public_attachment=self.env['ir.attachment'].create({'name':'assigned-site.txt','raw':b'Assigned site fixture','res_model':self.site._name,'res_id':self.site.id})
+        self.assertTrue(public_attachment.with_user(self.engineer).raw)
 
     def test_chatter_attachment_company_isolation(self):
-        import base64
         private=self.new_site(company_id=self.b.id,manager_id=self.admin.id,supervisor_ids=[],engineer_ids=[],storekeeper_ids=[])
         message=private.message_post(body='Other company verification note',subtype_xmlid='mail.mt_note')
-        attachment=self.env['ir.attachment'].create({'name':'company-verification.txt','datas':base64.b64encode(b'Other company fixture'),'res_model':private._name,'res_id':private.id})
+        attachment=self.env['ir.attachment'].create({'name':'company-verification.txt','raw':b'Other company fixture','res_model':private._name,'res_id':private.id})
         self.denied(lambda:message.with_user(self.manager).with_context(allowed_company_ids=[self.a.id]).read(['body']),AccessError)
-        self.denied(lambda:attachment.with_user(self.manager).with_context(allowed_company_ids=[self.a.id]).read(['datas']),AccessError)
+        self.denied(lambda:attachment.with_user(self.manager).with_context(allowed_company_ids=[self.a.id]).read(['raw']),AccessError)
