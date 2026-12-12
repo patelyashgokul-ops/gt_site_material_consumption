@@ -214,5 +214,5 @@
   <menuitem id="menu_inventory" name="Inventory" parent="menu_root"/>
   <menuitem id="menu_stock" name="Site Stock" parent="menu_inventory" action="action_site_stock"/>
   <menuitem id="menu_issue_transfers" name="Issue Transfers" parent="menu_inventory" action="action_issue_transfers" groups="stock.group_stock_user"/>
-<record id="view_smc_picking_form" model="ir.ui.view"><field name="name">stock.picking.smc.authorization</field><field name="model">stock.picking</field><field name="inherit_id" ref="stock.view_picking_form"/><field name="arch" type="xml"><xpath expr="//field[@name='origin']" position="after"><field name="gt_smc_issue_id" readonly="1" groups="gt_site_material_consumption.group_user" invisible="not gt_smc_issue_id"/></xpath></field></record></odoo>
+<record id="view_smc_picking_form" model="ir.ui.view"><field name="name">stock.picking.smc.authorization</field><field name="model">stock.picking</field><field name="inherit_id" ref="stock.view_picking_form"/><field name="arch" type="xml"><xpath expr="//field[@name='origin']" position="after"><field name="gt_smc_consumption_id" readonly="1" groups="gt_site_material_consumption.group_user" invisible="not gt_smc_consumption_id"/><field name="gt_smc_issue_id" readonly="1" groups="gt_site_material_consumption.group_user" invisible="not gt_smc_issue_id"/></xpath></field></record></odoo>
 

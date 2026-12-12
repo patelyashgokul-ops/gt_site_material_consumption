@@ -1,7 +1,7 @@
 from odoo import _, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from .common import PREFIX, lock_sites
-from .consumption_line import clean_defaults, SNAPSHOT
+from .consumption_line import clean_defaults
 
 STATES = [('draft', 'Draft'), ('submitted', 'Submitted'), ('pending_manager', 'Pending Manager Approval'),
           ('approved', 'Approved'), ('posted', 'Posted'), ('rejected', 'Rejected'), ('cancelled', 'Cancelled')]
@@ -26,7 +26,7 @@ class Consumption(models.Model):
     _check_company_auto = True
     _order = 'consumption_date desc, id desc'
 
-    name = fields.Char(readonly=True, copy=False, required=True, index=True)
+    name = fields.Char(readonly=True, copy=False, required=True, index=True, default='/')
     site_id = fields.Many2one('gt.smc.site', required=True, check_company=True, index=True, ondelete='restrict',
         domain="[('company_id', '=', company_id), ('state', '=', 'active')]")
     company_id = fields.Many2one('res.company', required=True, default=lambda self: self.env.company, index=True)
@@ -158,6 +158,12 @@ class Consumption(models.Model):
         if set(vals) - (INPUTS - {'site_id', 'company_id'}):
             raise UserError(_('Document identity, stock links and workflow metadata cannot be edited directly.'))
         with self.env.cr.savepoint():
+            if set(vals) == {'evidence_ids'} and self and all(d.state in ('submitted', 'pending_manager') for d in self):
+                self._lock()
+                self._authorize(EDITORS, own=True)
+                if any(cmd[0] != fields.Command.CREATE for cmd in vals['evidence_ids']):
+                    raise UserError(_('Only new evidence may be appended during review.'))
+                return super().write(vals)
             self._editable()
             result = super().write(vals)
             self._baseline()
@@ -177,6 +183,17 @@ class Consumption(models.Model):
         old = self.state
         super().write(dict(values, state=state))
         self._event(event, old, reason)
+
+    def _notify_get_recipients(self, message, **kwargs):
+        recipients = super()._notify_get_recipients(message, **kwargs)
+        if not self or not recipients:
+            return recipients
+        # Recheck current site access even for mentions and former followers.
+        recipients_by_id = {r['uid'] for r in recipients if r.get('uid')}
+        allowed = {u.id for u in self.env['res.users'].sudo().browse(recipients_by_id)
+                   if u.active and self.company_id in u.company_ids and not u.share
+                   and self.with_user(u).with_context(allowed_company_ids=[self.company_id.id]).has_access('read')}
+        return [r for r in recipients if r.get('uid') in allowed]
 
     def _activities(self):
         self.activity_ids.filtered(lambda a: a.automated and a.summary in PURPOSES.values()).action_feedback()

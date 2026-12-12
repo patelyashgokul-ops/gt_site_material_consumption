@@ -125,6 +125,10 @@ class ConsumptionLine(models.Model):
     allowed_qty = measure(readonly=True, copy=False)
     excess_qty = measure(readonly=True, copy=False)
     tolerance_breach_qty = measure(readonly=True, copy=False)
+    gross_issued = measure(compute='_live')
+    gross_installed = measure(compute='_live')
+    gross_wasted = measure(compute='_live')
+    pending_qty = measure(compute='_live')
     live_planned = measure(compute='_live')
     live_posted = measure(compute='_live')
     live_commitments = measure(compute='_live')
@@ -197,7 +201,7 @@ class ConsumptionLine(models.Model):
             reason = line.wastage_reason_id
             if line.wastage_qty:
                 if not reason or reason.company_id != line.company_id or (not posting and not reason.active):
-                    raise ValidationError(unit.env._('Choose an active wastage reason from the site company.'))
+                    raise ValidationError(self.env._('Choose an active wastage reason from the site company.'))
                 if (reason.code == 'OTHER' or reason.name.lower() == 'other') and not (line.wastage_notes or '').strip():
                     raise ValidationError(_('Explain the Other wastage reason.'))
             elif reason:
@@ -232,8 +236,9 @@ class ConsumptionLine(models.Model):
         # Future compensating movements belong here. Gross completions stay intact.
         return amounts['installed'] + amounts['wastage']
 
-    def _comparisons(self):
-        usage = self._usage()
+    def _comparisons(self, usage=None):
+        if usage is None:
+            usage = self._usage()
         effective = {site.id: {(p.product_id.id, p.task_id.id): p.normalized_qty
                      for p in site._effective_plan().line_ids} for site in self.site_id}
         result = {}
@@ -254,7 +259,13 @@ class ConsumptionLine(models.Model):
     @api.depends('normalized_total_qty', 'site_id.consumption_tolerance', 'task_id', 'product_id',
                  'consumption_id.state', 'site_id.consumption_ids.state', 'site_id.plan_ids.state')
     def _live(self):
-        for line, data in self._comparisons().items():
+        usage = self._usage()
+        for line, data in self._comparisons(usage).items():
+            totals = usage[line._key()]
+            line.gross_issued = totals['issued']
+            line.gross_installed = totals['installed']
+            line.gross_wasted = totals['wastage']
+            line.pending_qty = totals['pending']
             line.live_planned, _, line.live_posted, line.live_commitments, line.live_projected, line.live_allowed, line.live_excess, line.live_breach = data.values()
             line.remaining_allowance = max(0, line.live_planned - line.live_posted - line.live_commitments)
 

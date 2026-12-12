@@ -34,8 +34,8 @@ class ConsumptionSite(models.Model):
             if not self.env.user.has_group(PREFIX + 'group_admin'):
                 raise AccessError(_('Only a Site Material Administrator can configure consumption.'))
             lock_sites(self)
-            if self.env['gt.smc.consumption'].sudo().search_count([
-                    ('site_id', 'in', self.ids), ('state', '!=', 'draft')], limit=1):
+            if self.env['gt.smc.audit'].sudo().search_count([
+                    ('site_id', 'in', self.ids), ('event_type', '=', 'consumption_submitted')], limit=1):
                 raise UserError(_('Consumption configuration is frozen after submission.'))
         return super().write(vals)
 
@@ -107,6 +107,11 @@ class WastageReason(models.Model):
                 ('wastage_reason_id', 'in', self.ids)], limit=1):
             raise UserError(_('Archive used reasons and create a new code to preserve their meaning.'))
         return super().write(vals)
+
+    @api.ondelete(at_uninstall=False)
+    def _check_used(self):
+        if self.env['gt.smc.consumption.line'].sudo().search_count([('wastage_reason_id', 'in', self.ids)], limit=1):
+            raise UserError(_('Archive referenced wastage reasons to preserve consumption history.'))
 
     @api.model
     def action_add_examples(self):
